@@ -1,10 +1,14 @@
 # Changelog
 
-What changed in EDGEquest, newest first. Add a line under **Unreleased** in the commit that makes the change: one change per bullet, under **New**, **Changed**, **Fixed** or **Other**, written for players and modders. Before a release, rename **Unreleased** to `<version> (<YYYY-MM-DD>)` and start a new empty **Unreleased** above it. Use full URLs for links: the same text goes to GitHub, the stores and Nexus.
+What changed in EDGEquest, newest first. Add a line under **Unreleased** in the commit that makes the change: one change per bullet, under **New**, **Changed**, **Fixed** or **Other**, written for players and modders. Before a release, rename **Unreleased** to `<version> (<YYYY-MM-DD>)` and start a new empty **Unreleased** above it. Use full URLs for links: the same text goes to GitHub and the stores. Nexus gets a short summary instead: under each version's heading, an HTML comment that starts with `<!-- nexus` and ends with `-->`, one line per change starting with `New:`, `Changed:`, `Fixed:`, `Removed:`, `Other:` or `Needs:`, plain text, at most 120 characters a line and 12 lines (`tools/release-notes.mjs --nexus` checks it and adds the full changelog's link).
 
 ## Unreleased
 
 ## 0.1.1 (2026-11-06)
+
+<!-- nexus
+Fixed: Voicing a scene with a sound in it no longer breaks the story file ("sound" cannot speak in this scene)
+-->
 
 **Fixed**
 
