@@ -467,7 +467,7 @@ server.registerTool(
   {
     description:
       "Makes a quest's game files from its story file in its WolvenKit project (the phase, journal, scenes, texts and .archive.xl), checks them with quest_check, and updates the story's checklist. " +
-      "A made file changed by hand is kept, not overwritten. Pack and try it with REDcode or EDGEdeck afterwards.",
+      "A made file changed by hand is kept, not overwritten. Pack and play it with REDcode (Pack and Play) or install it with EDGEdeck afterwards.",
     inputSchema: { story: z.string().describe("A story file, <project>\\<id>.quest.yaml.") },
   },
   async ({ story: file }) => {

@@ -4,6 +4,10 @@ What changed in EDGEquest, newest first. Add a line under **Unreleased** in the 
 
 ## Unreleased
 
+**Other**
+
+- `quest_make`'s description names REDcode's button by its new name, Pack and Play.
+
 ## 0.1.1 (2026-11-06)
 
 <!-- nexus
