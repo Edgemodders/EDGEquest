@@ -508,7 +508,7 @@ export function storyChecklist(text: string, project?: string, cacheDir = defaul
   const record = project ? readVoiceRecord(project, read.story.id) : undefined;
   const game = loadSoundEvents(cacheDir)?.names;
   const sounds = game && { game, custom: project ? customSoundNames(project) : new Set<string>() };
-  return { items: syncChecklist(text, findStandIns(read.story, record, sounds)).items, problems: [], current: true };
+  return { items: syncChecklist(text, findStandIns(read.story, record, sounds, project)).items, problems: [], current: true };
 }
 
 function readFact(v: unknown): { fact: string; value: number; add: boolean } | undefined {

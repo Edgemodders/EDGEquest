@@ -288,10 +288,12 @@ export async function checkQuestMod(mod: ModFiles, bridge: BridgeClient | undefi
   const subtitles = new Map<string, string>();
   const subtitleFiles = new Set<string>();
   const subtitleMaps = new Map<string, string[]>(); // map file -> the subtitle files it names
+  const voMaps = new Map<string, string[]>(); // voice-over map file -> the .wem files it names
   let onscreenEntries = 0;
   for (const f of jsons) {
     try {
       const d = (await json(f))?.Data?.RootChunk?.root?.Data;
+      if (d?.$type === "locVoiceoverMap") voMaps.set(f, [...new Set<string>((d.entries ?? []).flatMap((e: Json) => [String(value(e.femaleResPath) ?? ""), String(value(e.maleResPath) ?? "")]).filter((p: string) => p))]);
       if (d?.$type === "localizationPersistenceSubtitleEntries") subtitleFiles.add(key(f));
       if (d?.$type === "localizationPersistenceSubtitleMap") subtitleMaps.set(f, (d.entries ?? []).map((e: Json) => String(value(e.subtitleFile) ?? "")).filter((p: string) => p));
       if (d?.$type === "localizationPersistenceOnScreenEntries") for (const e of d.entries ?? []) {
@@ -323,6 +325,14 @@ export async function checkQuestMod(mod: ModFiles, bridge: BridgeClient | undefi
     if (!xl.localization.some((x) => x.kind === "subtitles" && key(x.path) === key(m))) add("warning", "subtitles-not-loaded", `${m} is a subtitle map, but no .xl lists it under localization: subtitles:, so its lines show no text.`, m);
   }
   for (const f of subtitleFiles) if (!listed.has(f) && !xl.localization.some((x) => x.kind === "subtitles" && key(x.path) === f)) add("warning", "subtitles-not-loaded", `${[...mod.files.keys()].find((k) => key(k) === f)} has subtitle lines, but no subtitle map names it, so they show no text.`);
+
+  // voice: a voice-over map's .wem files are in the mod (or the game), and the .xl loads the map (EQ10)
+  for (const [m, wems] of voMaps) {
+    const missing: string[] = [];
+    for (const w of wems) if (!(await exists(w))) missing.push(w);
+    if (missing.length) add("error", "missing-file", `The voice-over map ${m} names ${missing.length} .wem file${missing.length === 1 ? "" : "s"} not in the mod${bridge ? " or the game" : ""} (${missing.slice(0, 3).join(", ")}${missing.length > 3 ? "…" : ""}), so those lines play no voice.`, m);
+    if (!xl.localization.some((x) => x.kind === "vomaps" && key(x.path) === key(m))) add("warning", "vomap-not-loaded", `${m} is a voice-over map, but no .xl lists it under localization: vomaps:, so its lines play no voice.`, m);
+  }
 
   // texts a mod journal entry uses: in the mod's onscreens, or the game's
   const missingKeys: string[] = [];

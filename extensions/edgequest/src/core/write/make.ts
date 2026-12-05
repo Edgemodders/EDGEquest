@@ -17,8 +17,8 @@ import { writeJournal } from "./journal";
 import { layout, type AreaLookup, type Layout, type PlaceLookup } from "./layout";
 import { writePhase } from "./phase";
 import { writeScene } from "./scene";
-import { writeOnscreens, writeSubtitleMap, writeSubtitles } from "./texts";
-import { assignVoiceIds, readVoiceRecord } from "../voice";
+import { writeOnscreens, writeSubtitleMap, writeSubtitles, writeVoiceoverMap } from "./texts";
+import { assignVoiceIds, readVoiceRecord, voiceOverEntries } from "../voice";
 import { Instances, cr2wJson } from "./wk";
 import { customSoundNames, soundEvents } from "../soundEvents";
 import { defaultCacheDir } from "../config";
@@ -57,8 +57,9 @@ export const isProject = (dir: string) => fs.existsSync(dir) && fs.readdirSync(d
 const manifestFile = (project: string, id: string) => path.join(project, ".edgequest", `${id}.made.json`);
 const sha1 = (b: Buffer) => crypto.createHash("sha1").update(b).digest("hex");
 
-/** The .xl that loads the quest: the phase under the game's root quest, the journal and the texts. */
-export function xlText(files: Layout): string {
+/** The .xl that loads the quest: the phase under the game's root quest, the journal and the texts, and the
+ *  voice-over map when lines are voiced. */
+export function xlText(files: Layout, voiced = false): string {
   return `# Made by EDGEquest from the story file. Edit the story file, not this.
 quest:
   phases:
@@ -71,7 +72,7 @@ localization:
     en-us: ${files.onscreens("en-us")}
   subtitles:
     en-us: ${files.subtitleMap("en-us")}
-`;
+${voiced ? `  vomaps:\n    en-us: ${files.voiceoverMap("en-us")}\n` : ""}`;
 }
 
 /** Makes every file from a story file in a WolvenKit project. */
@@ -114,8 +115,12 @@ export async function makeQuest(project: string, storyFile: string, bridge: Brid
   for (const m of journal.problems) result.problems.push({ at: "places", message: m });
   const scenes: [string, Json][] = [];
   const subtitles: [string, Json][] = [];
+  // Lines with a current take and its .wem files (EDGEwave) play their voice; the rest stay subtitles (EQ10).
+  const record = readVoiceRecord(project, story.id);
+  const vo = voiceOverEntries(project, story, record);
+  const voiced = new Map(vo.filter((e) => e.ms).map((e) => [e.stringId, e.ms!]));
   for (const spec of story.scenes.values()) {
-    const s = await writeScene(story, spec, inst);
+    const s = await writeScene(story, spec, inst, voiced);
     for (const m of s.problems) result.problems.push({ at: `scenes ${spec.name}`, message: m });
     scenes.push([files.scene(spec.name), s.root]);
     subtitles.push([files.subtitles("en-us", spec.name), await writeSubtitles(s.texts, inst)]);
@@ -130,6 +135,7 @@ export async function makeQuest(project: string, storyFile: string, bridge: Brid
     [files.onscreens("en-us"), await writeOnscreens(journal.texts, inst)],
     ...subtitles,
     [files.subtitleMap("en-us"), await writeSubtitleMap(subtitles.map(([p]) => p), inst)],
+    ...(vo.length ? [[files.voiceoverMap("en-us"), await writeVoiceoverMap(vo, inst)] as [string, Json]] : []),
   ];
 
   // Turn the JSON into game files in a temp folder, then compare with what is in the project.
@@ -144,7 +150,7 @@ export async function makeQuest(project: string, storyFile: string, bridge: Brid
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });
   }
-  out.push({ rel: `source/resources/${files.xl}`, bytes: Buffer.from(xlText(files), "utf8") });
+  out.push({ rel: `source/resources/${files.xl}`, bytes: Buffer.from(xlText(files, vo.length > 0), "utf8") });
 
   const mf = manifestFile(project, story.id);
   const made: Record<string, string> = fs.existsSync(mf) ? JSON.parse(fs.readFileSync(mf, "utf8")).files ?? {} : {};
@@ -179,7 +185,7 @@ export async function makeQuest(project: string, storyFile: string, bridge: Brid
   // The checklist: the stand-ins this make found go in the story file's todo:, kept up to date; voice takes
   // count from EDGEwave's record. The story file is written with it, and with any voice ids given above.
   const sounds = { game: await soundEvents(bridge, options.cacheDir ?? defaultCacheDir()).catch(() => undefined), custom: customSoundNames(project) };
-  const list = syncChecklist(text, findStandIns(story, readVoiceRecord(project, story.id), sounds.game && { game: sounds.game, custom: sounds.custom }));
+  const list = syncChecklist(text, findStandIns(story, record, sounds.game && { game: sounds.game, custom: sounds.custom }, project));
   result.checklist = list.items;
   if (list.changed || ids.added) { fs.writeFileSync(storyFile, list.text, "utf8"); result.storyUpdated = true; }
 

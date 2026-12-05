@@ -15,7 +15,7 @@
 
 import { isMap, isScalar, isSeq, parseDocument, YAMLMap } from "yaml";
 import type { Story } from "./story";
-import { hasPrompt, sceneLines, takeStatus, type VoiceRecord } from "./voice";
+import { hasPrompt, sceneLines, takeStatus, voiceOverEntry, type VoiceRecord } from "./voice";
 import { storySounds, type SoundNames } from "./soundEvents";
 
 export interface ChecklistItem {
@@ -44,8 +44,9 @@ export const TemplateDescription = "What the journal says about this quest.";
 const lines = (n: number) => `${n} line${n === 1 ? "" : "s"}`;
 
 /** The stand-ins in a story. With EDGEwave's record, a scene's voice item counts the lines with a current
- *  take, and ticks itself once every line has one. */
-export function findStandIns(story: Story, record?: VoiceRecord, sounds?: SoundNames): FoundItem[] {
+ *  take, and ticks itself once every line has one. With the project too, a take counts once its .wem files
+ *  are there, since only then does the line play its voice in the game (EQ10). */
+export function findStandIns(story: Story, record?: VoiceRecord, sounds?: SoundNames, project?: string): FoundItem[] {
   const found: FoundItem[] = [];
   found.push({ found: "description", do: "Write the quest's description: the journal still shows the template's.", settled: story.description !== TemplateDescription });
   for (const sc of story.scenes.values()) {
@@ -55,13 +56,19 @@ export function findStandIns(story: Story, record?: VoiceRecord, sounds?: SoundN
     const unprompted = all.filter((l) => !hasPrompt(l)).length;
     found.push({ found: `voice-prompt/${sc.name}`, do: `Write how ${unprompted === n && n > 1 ? "the " : ""}${lines(unprompted)} in the scene ${sc.name} ${unprompted === 1 ? "is" : "are"} spoken (voice: with direction and say), for text-to-speech.`, settled: !unprompted });
     const status = all.map((l) => takeStatus(l, record));
-    const made = status.filter((s) => s === "made").length, stale = status.filter((s) => s === "stale").length;
+    const taken = status.filter((s) => s === "made").length, stale = status.filter((s) => s === "stale").length;
+    const made = project ? all.filter((l) => voiceOverEntry(project, l, record)).length : taken;
+    const noWem = taken - made;
     const todo = n - made;
     const until = `Until then ${todo === 1 ? "it shows" : "they show"} as text only.`;
+    const notes = [
+      stale ? `${stale} changed since ${stale === 1 ? "its take" : "their takes"}` : "",
+      noWem ? `${noWem} with a take but no .wem for the game yet: EDGEwave makes ${noWem === 1 ? "it" : "them"} with Wwise 2023.1.14` : "",
+    ].filter(Boolean).join("; ");
     found.push({
       found: `voice/${sc.name}`,
-      do: made || stale
-        ? `Voice ${todo} of the ${lines(n)} in the scene ${sc.name}${stale ? ` (${stale} changed since ${stale === 1 ? "its take" : "their takes"})` : ""}. ${until}`
+      do: made || stale || noWem
+        ? `Voice ${todo} of the ${lines(n)} in the scene ${sc.name}${notes ? ` (${notes})` : ""}. ${until}`
         : `Voice the ${lines(n)} in the scene ${sc.name}. ${until}`,
       tool: "EDGEwave",
       settled: !todo,

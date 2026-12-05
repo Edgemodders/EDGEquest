@@ -38,6 +38,8 @@ Through ArchiveXL's `.xl` file, without replacing game files. ArchiveXL document
 
 New voice needs `.wem` files made with Wwise 2023.1.14 (the wiki calls this version a hard requirement). New lip-sync animation cannot be made from new audio; WolvenKit can copy a game line's animation. V has no lip sync.
 
+**The voice-over map EDGEquest writes (EQ10, built 2026-12-04).** As the game's own maps are, read on 2.5 (`ep1\localization\en-us\voiceovermap_helmet.json`): a `JsonResource` whose `root` is a `locVoiceoverMap` with `entries` of `locVoLineEntry` (`stringId`, the line's `locstringId.ruid`; `femaleResPath` and `maleResPath`, Soft `ResourcePath`s to `.wem` files). A speaker with one voice names the same `.wem` in both, as the game's maps do for NPCs. EDGEquest writes `mod\<author>\<quest>\loc\en-us\voiceovermap.json` with an entry for each line whose take is current and whose `.wem` files (EDGEwave's `wem` in `voice.json`, under `source\archive`) exist, V's line only with both genders; the `.xl` lists it under `localization: vomaps: en-us:`, and only when there is an entry. The scene's `scnDialogLineEvent` lasts the longer take's length (from its WAV) plus 300 ms. *Unverified in the game:* that the line plays its voice, and whether a new line also needs a line-length entry (`stringidvariantlengthsreport.json`, which has no `.xl` key).
+
 ## What must agree across files
 
 This is what `quest_check` will test.

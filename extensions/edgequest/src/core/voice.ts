@@ -90,6 +90,9 @@ export interface VoiceTake {
   direction?: string;
   female?: string;
   male?: string;
+  /** The game paths of the take's .wem files, once EDGEwave's .wem step made them (Wwise 2023.1.14): under
+   *  the mod's archive folder, so the project's source/archive/<path>. */
+  wem?: { female?: string; male?: string };
 }
 
 export interface VoiceRecord {
@@ -119,6 +122,57 @@ export function takeStatus(line: StoryLine, record?: VoiceRecord): TakeStatus {
   // EDGEwave keeps what it was given: the subtitle as text, and the spoken words as say (edgewaveLines).
   const same = t.text === subtitleText(line.text) && (t.say ?? "") === (spokenText(line) ?? "") && (t.direction ?? "") === (line.voice?.direction ?? "");
   return same ? "made" : "stale";
+}
+
+// ---- voice in the game (EQ10) ------------------------------------------------------------------------
+// A line plays its voice in the game through a voice-over map (locVoiceoverMap, loaded by ArchiveXL's
+// localization: vomaps:), from its stringId to a .wem per gender, as the game's own maps do. Only a current
+// take whose .wem files are in the project goes in; any other line stays a subtitle.
+
+export interface VoiceOverEntry {
+  /** The line's locstring id. */
+  stringId: string;
+  femaleResPath: string;
+  maleResPath: string;
+  /** How long the take is, from its WAV: the scene's line lasts as long. */
+  ms?: number;
+}
+
+/** A WAV's length in milliseconds, from its header; undefined when it cannot be read. */
+export function wavMs(file: string): number | undefined {
+  try {
+    const b = fs.readFileSync(file);
+    if (b.toString("latin1", 0, 4) !== "RIFF" || b.toString("latin1", 8, 12) !== "WAVE") return undefined;
+    let byteRate = 0;
+    for (let at = 12; at + 8 <= b.length;) {
+      const id = b.toString("latin1", at, at + 4), size = b.readUInt32LE(at + 4);
+      if (id === "fmt ") byteRate = b.readUInt32LE(at + 16);
+      if (id === "data") return byteRate ? Math.round((size / byteRate) * 1000) : undefined;
+      at += 8 + size + (size % 2);
+    }
+  } catch { /* no file */ }
+  return undefined;
+}
+
+/** Whether a line's current take can play in the game: a take of the line as it is, with its .wem files in
+ *  the project (both genders for V; one for anyone else, used for both, as the game's maps do). */
+export function voiceOverEntry(project: string, line: StoryLine, record?: VoiceRecord): VoiceOverEntry | undefined {
+  const t = record?.lines[line.id];
+  if (!t || takeStatus(line, record) !== "made") return undefined;
+  const exists = (p?: string) => !!p && fs.existsSync(path.join(project, "source", "archive", ...p.split(/[\\/]/)));
+  const female = exists(t.wem?.female) ? t.wem!.female! : undefined;
+  const male = exists(t.wem?.male) ? t.wem!.male! : undefined;
+  if (line.speaker === "V" ? !(female && male) : !(female || male)) return undefined;
+  const lengths = [t.female, t.male].filter(Boolean).map((f) => wavMs(path.join(project, f!))).filter((n): n is number => n !== undefined);
+  return {
+    stringId: line.id, femaleResPath: (female ?? male)!.replace(/\//g, "\\"), maleResPath: (male ?? female)!.replace(/\//g, "\\"),
+    ...(lengths.length ? { ms: Math.max(...lengths) } : {}),
+  };
+}
+
+/** Every line of a story whose voice can play in the game. */
+export function voiceOverEntries(project: string, story: Story, record = readVoiceRecord(project, story.id)): VoiceOverEntry[] {
+  return storyLines(story).map((l) => voiceOverEntry(project, l, record)).filter((e): e is VoiceOverEntry => !!e);
 }
 
 /** A line's take files from EDGEwave's record, relative to the project: female and male, where there are any. */

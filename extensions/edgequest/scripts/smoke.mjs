@@ -146,14 +146,51 @@ try {
     check(!!vid && first === core.lineKey({ id: "smoke_test" }, "arrival", "main/0", vid) && /# how the line is spoken/.test(storyNow), "a voice: block gets an id once, and its line's id comes from it (comments kept)", `id ${vid}, line ${first}`);
     // EDGEwave's record: a take of the line as it is counts; a take of what it said before does not.
     const lines0 = core.storyLines(made.story.id === "smoke_test" ? core.readStory(storyNow).story : made.story);
-    const rec = (say) => ({ edgewave: "voice", version: 1, quest: "smoke_test", lines: { [lines0[0].id]: { scene: "arrival", speaker: "V", text: lines0[0].text, say, direction: lines0[0].voice.direction, female: "a.wav", male: "b.wav" } } });
+    // A take plays in the game once EDGEwave's .wem step has made its .wem files (EQ10).
+    const hex = BigInt(lines0[0].id).toString(16).padStart(16, "0");
+    const wem = { female: `mod\\edgequest\\smoke_test\\vo\\v_smoke_test_f_${hex}.wem`, male: `mod\\edgequest\\smoke_test\\vo\\v_smoke_test_m_${hex}.wem` };
+    const rec = (say, withWem) => ({ edgewave: "voice", version: 1, quest: "smoke_test", lines: { [lines0[0].id]: { scene: "arrival", speaker: "V", text: core.subtitleText(lines0[0].text), say, direction: lines0[0].voice.direction, female: "source/raw/edgewave/voice/smoke_test/f.wav", male: "source/raw/edgewave/voice/smoke_test/m.wav", ...(withWem ? { wem } : {}) } } });
     const vf = core.voiceFile(proj, "smoke_test");
     fs.mkdirSync(path.dirname(vf), { recursive: true });
-    fs.writeFileSync(vf, JSON.stringify(rec(lines0[0].voice.say)));
+    // Two takes as WAVs, 2.5 s and 2 s at 48 kHz mono 16-bit (headers only matter), and their .wem files.
+    const wav = (seconds) => { const data = Math.round(seconds * 96000), b = Buffer.alloc(44); b.write("RIFF", 0, "latin1"); b.writeUInt32LE(36 + data, 4); b.write("WAVEfmt ", 8, "latin1"); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(48000, 24); b.writeUInt32LE(96000, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write("data", 36, "latin1"); b.writeUInt32LE(data, 40); return b; };
+    fs.writeFileSync(path.join(path.dirname(vf), "f.wav"), wav(2.5));
+    fs.writeFileSync(path.join(path.dirname(vf), "m.wav"), wav(2));
+    fs.writeFileSync(vf, JSON.stringify(rec(lines0[0].voice.say, false)));
+    const noWemOne = core.storyChecklist(storyNow, proj).items.find((i) => i.found === "voice/arrival")?.do;
+    for (const w of Object.values(wem)) { const f = path.join(proj, "source", "archive", ...w.split("\\")); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, "stand-in .wem"); }
+    fs.writeFileSync(vf, JSON.stringify(rec(lines0[0].voice.say, true)));
     const madeOne = core.storyChecklist(storyNow, proj).items.find((i) => i.found === "voice/arrival")?.do;
-    fs.writeFileSync(vf, JSON.stringify(rec("[shouts] Here it is!")));
+    fs.writeFileSync(vf, JSON.stringify(rec("[shouts] Here it is!", true)));
     const staleOne = core.storyChecklist(storyNow, proj).items.find((i) => i.found === "voice/arrival")?.do;
-    check(/^Voice 2 of the 3 lines/.test(madeOne ?? "") && /1 changed since its take/.test(staleOne ?? ""), "the voice item counts takes from EDGEwave's voice.json, and a changed line's take as out of date", `${madeOne} / ${staleOne}`);
+    check(/^Voice 3 of the 3 lines in the scene arrival \(1 with a take but no \.wem/.test(noWemOne ?? "") && /^Voice 2 of the 3 lines/.test(madeOne ?? "") && /1 changed since its take/.test(staleOne ?? ""),
+      "the voice item counts a take once its .wem files are there, and a changed line's take as out of date", `${noWemOne} / ${madeOne} / ${staleOne}`);
+    // Making with that take: a voice-over map from the line's id to its .wem files, listed in the .xl, and the
+    // line lasting as long as its longer take.
+    fs.writeFileSync(vf, JSON.stringify(rec(lines0[0].voice.say, true)));
+    // force: an earlier check changed the journal by hand on purpose.
+    const voMade = await core.makeQuest(proj, storyFile, bridge, { index: idx, noCheck: true, force: true });
+    const voFile = path.join(proj, "source", "archive", "mod", "edgequest", "smoke_test", "loc", "en-us", "voiceovermap.json");
+    const voJson = fs.existsSync(voFile) ? JSON.parse((await bridge.fileToJson(voFile)).json).Data.RootChunk.root.Data : undefined;
+    const voEntry = voJson?.entries?.[0];
+    const xlNow = fs.readFileSync(path.join(proj, "source", "resources", "smoke_test.archive.xl"), "utf8");
+    const sceneNow = JSON.parse((await bridge.fileToJson(path.join(proj, "source", "archive", "mod", "edgequest", "smoke_test", "scenes", "arrival.scene"))).json);
+    const lineEvents = [];
+    const findEvents = (x) => { if (Array.isArray(x)) x.forEach(findEvents); else if (x && typeof x === "object") { if (x.$type === "scnDialogLineEvent") lineEvents.push(x); Object.values(x).forEach(findEvents); } };
+    findEvents(sceneNow);
+    const firstMs = Number(lineEvents.sort((a, b) => Number(a.startTime) - Number(b.startTime))[0]?.duration);
+    const voCheck = core.checkQuestMod(core.modFromFolder(proj), bridge, idx);
+    const voFindings = (await voCheck).findings.filter((f) => /vomap|voice-over/.test(f.code + f.message)).map((f) => f.message);
+    check(voMade.problems.length === 0 && voJson?.$type === "locVoiceoverMap" && voJson.entries.length === 1 && String(voEntry.stringId) === lines0[0].id &&
+      voEntry.femaleResPath.DepotPath.$value === wem.female && voEntry.maleResPath.DepotPath.$value === wem.male &&
+      xlNow.includes(`vomaps:\n    en-us: mod\\edgequest\\smoke_test\\loc\\en-us\\voiceovermap.json`) && firstMs === 2800 && !voFindings.length,
+      "a voiced line gets a voice-over map entry to its .wem files, listed in the .xl, and lasts as long as its take",
+      voMade.problems.map((x) => x.message).join("; ") || `${voJson?.entries?.length} entries, first ${firstMs} ms; ${voFindings.join("; ")}`);
+    // Without the take's .wem the map goes again, as a made file the story no longer makes.
+    for (const w of Object.values(wem)) fs.rmSync(path.join(proj, "source", "archive", ...w.split("\\")));
+    const voGone = await core.makeQuest(proj, storyFile, bridge, { index: idx, noCheck: true, force: true });
+    check(!fs.existsSync(voFile) && !fs.readFileSync(path.join(proj, "source", "resources", "smoke_test.archive.xl"), "utf8").includes("vomaps"), "with no .wem left, the voice-over map and its .xl entry go", voGone.files.filter((f) => f.result === "removed").map((f) => f.file).join(", "));
+    fs.writeFileSync(vf, JSON.stringify(rec("[shouts] Here it is!", false)));
     // The Storyboard: its model of the template, and its edits, each a change to the story file's text.
     const m = core.boardModel(storyNow, storyFile);
     const p = m.board.pos;

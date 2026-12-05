@@ -25,6 +25,8 @@ export interface Layout {
   subtitleMap(lang: string): string;
   /** A scene's lines, named after the scene like the game's own subtitle files. */
   subtitles(lang: string, scene: string): string;
+  /** The voice-over map: each voiced line's .wem files by its stringId. */
+  voiceoverMap(lang: string): string;
   /** The .xl file name, in the project's resources folder. */
   xl: string;
   journalFolder: string;
@@ -49,6 +51,7 @@ export function layout(story: Pick<Story, "id" | "author" | "type">): Layout {
     onscreens: (lang) => `${folder}\\loc\\${lang}\\onscreens.json`,
     subtitleMap: (lang) => `${folder}\\loc\\${lang}\\subtitlemap.json`,
     subtitles: (lang, scene) => `${folder}\\loc\\${lang}\\subtitles\\${scene}.json`,
+    voiceoverMap: (lang) => `${folder}\\loc\\${lang}\\voiceovermap.json`,
     xl: `${story.id}.archive.xl`,
     journalFolder,
     quest,

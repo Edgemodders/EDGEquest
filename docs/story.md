@@ -118,7 +118,7 @@ Scenes are listed under `scenes:` by name. A scene is a list of items, played in
 
 | Item | What it is |
 |---|---|
-| `V: <text>` | A line V says. It shows as a subtitle; until it is voiced, it plays as text |
+| `V: <text>` | A line V says. It shows as a subtitle; until it is voiced (see [Voice in the game](#how-a-line-is-spoken)), it plays as text |
 | `choice:` | A choice: options the player picks from (below) |
 | `set: <fact>` | Sets a fact at this point of the scene |
 | `sound: <event>` | Plays a sound event on V between lines |
@@ -150,6 +150,8 @@ The subtitle reads "Home. Something feels different." Put quotes around a line t
 **Say, when the spoken words differ.** The line is the subtitle; `say` is what is spoken. Use `say` only when they should differ on purpose, for example when the spoken line tells more than the screen shows. While `say` is set, Generate speaks `say`: changing the line then changes only the subtitle. The beat page notes "Spoken words differ from the subtitle" when `say`'s words, without tags, are not the line's.
 
 **Hearing a take.** On the beat page, **▶ F** and **▶ M** play V's female and male takes from EDGEwave; anyone else's line has one **▶**. They are greyed out until there is a take. A take made before the line changed still plays, as it was made.
+
+**Voice in the game.** A line plays its voice in the game once its take is current and EDGEwave has made its `.wem` files: EDGEwave's `.wem` step, with the modder's own Wwise 2023.1.14, puts them in the project's `source\archive\mod\<author>\<quest>\vo`. Making the quest then writes a voice-over map (`loc\en-us\voiceovermap.json`) from each such line to its `.wem` files, and the `.xl` loads it under `localization: vomaps:`. V's line needs both takes, female and male; anyone else's one take serves both, as in the game's own maps. A voiced line lasts as long as its longer take. Any other line plays as text, with its subtitle, and the checklist says how many lines have a take but no `.wem` yet. Pack and install as usual: the `.wem` files go in the mod's archive. *Not heard in the game yet.*
 
 ### Choices
 

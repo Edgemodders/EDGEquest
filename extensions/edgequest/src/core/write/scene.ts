@@ -80,7 +80,8 @@ async function optionKind(o: ChoiceOption, inst: Instances): Promise<Json> {
   return { type: { $type: "gameinteractionsChoiceTypeWrapper", properties: flags }, ...(blueline ? { bluelineCondition: blueline } : {}), ...(quest ? { questCondition: quest } : {}) };
 }
 
-export async function writeScene(story: Story, spec: SceneSpec, inst: Instances): Promise<WrittenScene> {
+/** `voiced`: a voiced line's length in ms by its locstring id; such a line lasts as long as its take. */
+export async function writeScene(story: Story, spec: SceneSpec, inst: Instances, voiced?: Map<string, number>): Promise<WrittenScene> {
   const problems: string[] = [];
   if (spec.call) problems.push(`The scene "${spec.name}" is a phone call. Phone calls come in the next build; for now a scene has V alone.`);
 
@@ -145,7 +146,9 @@ export async function writeScene(story: Story, spec: SceneSpec, inst: Instances)
           });
           // Delivery tags ([whispers]) are spoken, never shown.
           texts.push({ id: ruid, text: subtitleText(l.text) });
-          const ms = lineMs(subtitleText(l.text));
+          // A voiced line lasts as long as its take, with a moment after it; an unvoiced one by its length.
+          const take = voiced?.get(ruid);
+          const ms = take ? take + 300 : lineMs(subtitleText(l.text));
           const eventId = key(`${path}/${i}/event`);
           lastLineEvent = eventId;
           events.push(handle({
