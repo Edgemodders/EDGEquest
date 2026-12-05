@@ -227,7 +227,7 @@
         <span class="grow">${s.sound ? `${s.sound.kind === "music" ? "♫" : "♪"} ${s.sound.kind} ${soundLink(s.sound.kind, s.sound.event, ["beats", b.name, "steps", s.index])}${s.sound.kind === "sound" ? soundOn(s.sound.on, ["beats", b.name, "steps", s.index]) : ""}` : esc(s.words)}</span>${tools({ up: !s.first, down: !s.last, attrs: `data-beat="${esc(b.name)}" data-step="${s.index}"`, act: "step" })}</li>`).join("");
     const scenes = b.scenes.map((s) => {
       const rows = s.rows.map((r) => row(r, s)).join("");
-      return `<h3>💬 ${esc(s.name)}${s.call ? ` <span class="muted">phone call with ${esc(s.call)}</span>` : ""}${s.lines ? `<button class="small" data-act="generate" data-scene="${esc(s.name)}">Voice all ${plural(s.lines, "line")}</button>` : ""}</h3>${rows}`;
+      return `<h3>💬 ${esc(s.name)}${s.call ? ` <span class="muted">phone call with ${esc(s.call)}</span>` : ""}${s.lines ? `<button class="small" data-act="generate" data-scene="${esc(s.name)}" title="Opens EDGEwave's Voice Lines tab with this scene's ${plural(s.lines, "line")}. Nothing is generated until you press Generate there.">Open Voice Lines</button>` : ""}</h3>${rows}`;
     }).join("");
     return `<section class="beat">
       <h2>${esc(b.objective)}</h2>

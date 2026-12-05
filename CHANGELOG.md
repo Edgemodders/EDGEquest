@@ -17,6 +17,8 @@ What changed in EDGEquest, newest first. Add a line under **Unreleased** in the 
 
 - Check Quest Mod, and making a quest, warn about any file in the mod that replaces one of the game's own, such as a garment mesh, a sound bank or a voice line, not only quest files: everyone with the mod gets that copy, wherever the game uses it. Without REDbridge, files at a `base\` or `ep1\` path get the warning as probable.
 
+- Storyboard: a scene's **Voice all N lines** button is now **Open Voice Lines**, since it only opens EDGEwave's Voice Lines tab with the scene's lines; nothing is generated until you press Generate there.
+
 **Other**
 
 - `quest_make`'s description names REDcode's button by its new name, Pack and Play.
