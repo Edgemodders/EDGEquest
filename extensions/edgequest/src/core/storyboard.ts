@@ -5,7 +5,7 @@
 import * as path from "path";
 import { alwaysGoes, mainOption, optionItemsPath, optionTag, readStory, storyChecklist, type Beat, type SceneItem, type Story, type StoryStep } from "./story";
 import type { ChecklistItem } from "./checklist";
-import { readVoiceRecord, sceneItemsPath, sceneLines, takeStatus, type StoryLine, type TakeStatus } from "./voice";
+import { readVoiceRecord, sceneItemsPath, sceneLines, spokenDiffers, takeFiles, takeStatus, type StoryLine, type TakeStatus } from "./voice";
 
 export interface BoardCard {
   beat: string;
@@ -44,7 +44,7 @@ const stepWords = (s: StoryStep): string => {
     case "scene": return `scene ${s.scene}`;
     case "set": return `${s.add ? "add" : "set"} ${s.fact}${s.add ? ` ${s.value}` : s.value !== 1 ? ` to ${s.value}` : ""}`;
     case "music": return `music ${s.event}`;
-    case "sound": return `sound ${s.event}`;
+    case "sound": return `sound ${s.event}${s.on ? ` on ${s.on}` : ""}`;
     case "done": return "the quest succeeds";
     case "failed": return "the quest fails";
   }
@@ -111,7 +111,13 @@ type Path = (string | number)[];
 interface Placed { list: Path; index: number; first: boolean; last: boolean }
 
 export type BoardRow =
-  | ({ kind: "line"; depth: number; speaker: string; text: string; direction?: string; say?: string; status: TakeStatus; path: Path; id: string } & Placed)
+  | ({
+      kind: "line"; depth: number; speaker: string; text: string; direction?: string; say?: string; status: TakeStatus; path: Path; id: string;
+      /** The take files, relative to the project (EDGEwave's record); the editor plays them. */
+      female?: string; male?: string;
+      /** say: speaks other words than the subtitle shows. */
+      differs?: boolean;
+    } & Placed)
   | ({ kind: "choice"; depth: number; choice: Path } & Placed)
   | {
       kind: "option"; depth: number; text: string; path: Path; choice: Path; go?: string; first: boolean; last: boolean;
@@ -139,7 +145,7 @@ export interface BoardModel {
     /** The beat that follows when no choice says otherwise; `follows` is the next in the list, the default. */
     next?: string; follows?: string;
     /** Every step, in words; those after a scene whose every way out goes elsewhere never happen. */
-    steps: { words: string; index: number; first: boolean; last: boolean; never: boolean; sound?: { kind: "music" | "sound"; event: string } }[];
+    steps: { words: string; index: number; first: boolean; last: boolean; never: boolean; sound?: { kind: "music" | "sound"; event: string; on?: string } }[];
     scenes: { name: string; call?: string; speakers: string[]; rows: BoardRow[]; lines: number }[];
   }>;
   beatNames: { name: string; objective: string }[];
@@ -203,7 +209,10 @@ function sceneRows(story: Story, name: string, record: ReturnType<typeof readVoi
       const placed: Placed = { list: at, index: i, first: i === 0, last: i === movable - 1 };
       if (it.kind === "line") {
         const l = byPath.get(JSON.stringify(p)) as StoryLine;
-        rows.push({ kind: "line", depth, speaker: it.speaker, text: it.text, direction: it.voice?.direction, say: it.voice?.say, status: takeStatus(l, record), path: p, id: l.id, ...placed });
+        rows.push({
+          kind: "line", depth, speaker: it.speaker, text: it.text, direction: it.voice?.direction, say: it.voice?.say, status: takeStatus(l, record), path: p, id: l.id,
+          ...takeFiles(l, record), ...(spokenDiffers(l) ? { differs: true } : {}), ...placed,
+        });
       } else if (it.kind === "choice") {
         rows.push({ kind: "choice", depth, choice: [...p, "choice"], ...placed });
         it.options.forEach((o, j) => {
@@ -239,7 +248,7 @@ export function boardModel(text: string, file: string): BoardModel {
   story.beats.forEach((b, i) => {
     let never = false;
     const steps = b.steps.map((s, i) => {
-      const row = { words: stepWords(s), index: i, first: i === 0, last: i === b.steps.length - 1, never, ...(s.kind === "music" || s.kind === "sound" ? { sound: { kind: s.kind, event: s.event } } : {}) };
+      const row = { words: stepWords(s), index: i, first: i === 0, last: i === b.steps.length - 1, never, ...(s.kind === "music" ? { sound: { kind: s.kind, event: s.event } } : s.kind === "sound" ? { sound: { kind: s.kind, event: s.event, ...(s.on ? { on: s.on } : {}) } } : {}) };
       if (s.kind === "scene" && alwaysGoes(story.scenes.get(s.scene)?.items ?? [])) never = true;
       return row;
     });

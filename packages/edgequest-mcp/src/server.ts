@@ -268,7 +268,7 @@ server.registerTool(
   "quest_voice",
   {
     description:
-      "A story file's spoken lines, each with how it is spoken (voice: direction, and say with ElevenLabs v3 [tags]) and its take's status from EDGEwave's voice.json: none, made, or stale (the line changed since). " +
+      "A story file's spoken lines, each with how it is spoken (voice: direction, and say with ElevenLabs v3 [tags]; text is the subtitle, without the line's tags, and say what is spoken: say:, or the line with its tags) and its take's status from EDGEwave's voice.json: none, made, or stale (the line changed since). " +
       "Gives the lines in the shape EDGEwave's voice_lines takes, with the project, quest and archiveDir to pass it; voice_lines with redo and one line regenerates that line. " +
       "A line's id is stable only once it has a voice id: prepare: true writes one into every line of the story file first (comments kept). Make the quest after voicing so the checklist updates.",
     inputSchema: {
@@ -334,10 +334,10 @@ async function makeStory(file: string): Promise<string> {
 
 const StoryFormat =
   "A story file (<project>\\<id>.quest.yaml) holds: quest (title), id, author, type (side or minor), description, places (name: { marker: <a game map marker's journal path>, area: \"#<trigger area>\" }), " +
-  "beats (name: { objective, marker?, steps: [ { arrive: <place> } | { wait: <seconds> } | { scene: <name> } | { set: <fact> } | { music: <music cue event> } | { sound: <sound event> } | done | failed ], next? }), " +
+  "beats (name: { objective, marker?, steps: [ { arrive: <place> } | { wait: <seconds> } | { scene: <name> } | { set: <fact> } | { music: <music cue event> } | { sound: <sound event>, on?: \"<a world NodeRef>\" } | done | failed ], next? }), " +
   "scenes (name: [ { V: <line>, voice?: { direction, say } } | { choice: { <option text>: [ ...items, { go: <beat> } ] | { main?: yes|no, lifepath?: corpo|nomad|streetkid, check?: { body|intelligence|reflexes|tech|cool: easy|medium|hard|impossible }, pay?: <eddies>|<difficulty>, then: [ ...items ] } } } | { set: <fact> } | { sound: <sound event> } ]) and todo (the checklist). " +
-  "Beats run in order (next: <beat> goes elsewhere, next: none stops there); a choice's go: sends the quest to another beat; done or failed, last in a beat, ends the quest. An option that goes to a beat or sets a fact shows yellow, as the game marks options that move the story on; main: says otherwise. lifepath (only that lifepath sees it), check (locked below the level) and pay (taken on choosing) put the game's blue tag in front of it, one per option, and every choice keeps one option open to all. A line's voice says how it is spoken: direction in plain words, say with ElevenLabs v3 tags ([softly], [sighs]). " +
-  "music starts or stops one of the game's music cues (mus_<quest>_..._START, then its _STOP); sound plays a game sound event on V, or a custom sound made with EDGEwave (edgewave_<name>). EDGEwave's MCP tools sound_events and sound_custom find and make them; a name that is neither the game's nor the project's gets a checklist item.";
+  "Beats run in order (next: <beat> goes elsewhere, next: none stops there); a choice's go: sends the quest to another beat; done or failed, last in a beat, ends the quest. An option that goes to a beat or sets a fact shows yellow, as the game marks options that move the story on; main: says otherwise. lifepath (only that lifepath sees it), check (locked below the level) and pay (taken on choosing) put the game's blue tag in front of it, one per option, and every choice keeps one option open to all. A line may carry ElevenLabs v3 tags ([whispers], [sighs]): they are spoken and left out of the subtitle (quote a line that starts with [). A line's voice says how it is spoken: direction in plain words, and say only when the spoken words differ from the subtitle (say wins over the line when set). " +
+  "music starts or stops one of the game's music cues (mus_<quest>_..._START, then its _STOP); sound plays a game sound event, or a custom sound made with EDGEwave (edgewave_<name>), on V, or in a beat's step on a thing in the world with on: \"#<NodeRef>\" (only while it is loaded). EDGEwave's MCP tools sound_events and sound_custom find and make them; a name that is neither the game's nor the project's gets a checklist item.";
 
 server.registerTool(
   "quest_new",

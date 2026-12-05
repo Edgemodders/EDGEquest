@@ -63,6 +63,23 @@ export const storyLines = (story: Story): StoryLine[] => [...story.scenes.values
 /** A line says how it is spoken. */
 export const hasPrompt = (l: StoryLine) => !!(l.voice?.direction || l.voice?.say);
 
+// ---- tags in a line's text (EDGEquest #7) -----------------------------------------------------------
+// A line's text may carry ElevenLabs v3 delivery tags, such as "[whispers] Home.": they are spoken, and left
+// out of the subtitle. say: is needed only when the spoken words really differ from the subtitle.
+
+const Tag = /\[[^[\]]*\]/g;
+/** The line as the subtitle shows it: its text without delivery tags. */
+export const subtitleText = (text: string): string =>
+  text.replace(Tag, " ").replace(/\s+/g, " ").replace(/\s+([,.!?;:…])/g, "$1").trim();
+const hasTags = (text: string) => /\[[^[\]]*\]/.test(text);
+/** What is spoken: say: when set, else the text when it has tags; undefined when the subtitle is spoken as it is. */
+export const spokenText = (line: { text: string; voice?: LineVoice }): string | undefined =>
+  line.voice?.say || (hasTags(line.text) ? line.text : undefined);
+const words = (s: string) => subtitleText(s).toLowerCase().replace(/[^\p{L}\p{N}\s']/gu, "").replace(/\s+/g, " ").trim();
+/** say: speaks other words than the subtitle shows (on purpose or not): the Storyboard says so, as a note. */
+export const spokenDiffers = (line: { text: string; voice?: LineVoice }): boolean =>
+  !!line.voice?.say && words(line.voice.say) !== words(line.text);
+
 // ---- EDGEwave's record ------------------------------------------------------------------------------
 
 export interface VoiceTake {
@@ -99,14 +116,24 @@ export type TakeStatus = "none" | "made" | "stale";
 export function takeStatus(line: StoryLine, record?: VoiceRecord): TakeStatus {
   const t = record?.lines[line.id];
   if (!t || !(t.female || t.male)) return "none";
-  const same = t.text === line.text && (t.say ?? "") === (line.voice?.say ?? "") && (t.direction ?? "") === (line.voice?.direction ?? "");
+  // EDGEwave keeps what it was given: the subtitle as text, and the spoken words as say (edgewaveLines).
+  const same = t.text === subtitleText(line.text) && (t.say ?? "") === (spokenText(line) ?? "") && (t.direction ?? "") === (line.voice?.direction ?? "");
   return same ? "made" : "stale";
 }
 
-/** Lines as EDGEwave's voice_lines and voiceLines take them. `both` is left to EDGEwave's default: two takes
- *  for V, one for anyone else. */
+/** A line's take files from EDGEwave's record, relative to the project: female and male, where there are any. */
+export function takeFiles(line: StoryLine, record?: VoiceRecord): { female?: string; male?: string } {
+  const t = record?.lines[line.id];
+  return { ...(t?.female ? { female: t.female } : {}), ...(t?.male ? { male: t.male } : {}) };
+}
+
+/** Lines as EDGEwave's voice_lines and voiceLines take them: the subtitle as text, and what is spoken as say
+ *  (say:, or the text with its tags). `both` is left to EDGEwave's default: two takes for V, one for anyone else. */
 export function edgewaveLines(lines: StoryLine[]): { id: string; scene: string; speaker: string; text: string; say?: string; direction?: string }[] {
-  return lines.map((l) => ({ id: l.id, scene: l.scene, speaker: l.speaker, text: l.text, ...(l.voice?.say ? { say: l.voice.say } : {}), ...(l.voice?.direction ? { direction: l.voice.direction } : {}) }));
+  return lines.map((l) => {
+    const say = spokenText(l);
+    return { id: l.id, scene: l.scene, speaker: l.speaker, text: subtitleText(l.text), ...(say ? { say } : {}), ...(l.voice?.direction ? { direction: l.voice.direction } : {}) };
+  });
 }
 
 /** Where EDGEwave puts the .wem files: beside the quest's other files. */

@@ -95,3 +95,9 @@ input.line-text { flex: 1 1 20em; width: auto; }
 input.pay { width: 9em; }
 input.option-text { width: auto; min-width: 12em; color: var(--vscode-textLink-foreground); }
 .then select { margin: 0 .25em; max-width: 26em; }
+/* A line's takes, played on the page; the one playing is lit. */
+button.play { padding: .05em .45em; }
+button.play.on { background: var(--vscode-button-background); color: var(--vscode-button-foreground); }
+/* Information, not a warning: say: speaks other words than the subtitle. */
+.row.line .note { margin: .1em 0 .1em 6.6em; font-size: .88em; color: var(--vscode-descriptionForeground); font-style: italic; }
+input.on { width: 16em; font-family: var(--vscode-editor-font-family); font-size: .92em; }

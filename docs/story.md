@@ -106,7 +106,7 @@ The quest is a set of beats under `beats:`, in order. Each beat has a name (lowe
 | `wait: <seconds>` | Waits that long |
 | `set: <fact>` | Sets one of the quest's facts (see [Facts](#facts)) |
 | `music: <cue>` | Starts or stops one of the game's music cues (see [Music and sound](#music-and-sound)) |
-| `sound: <event>` | Plays a sound event on V |
+| `sound: <event>` | Plays a sound event on V, or with `on:` on a thing in the world (see [Music and sound](#music-and-sound)) |
 | `done` | Ends the quest, succeeded. Last in its beat |
 | `failed` | Ends the quest, failed. Last in its beat |
 
@@ -137,7 +137,19 @@ A line can say how it is spoken, for voicing it later with EDGEwave:
         say: "[quietly] Here it is."
 ```
 
-`direction` is plain words for a voice actor or a text-to-speech service. `say` is the line with ElevenLabs v3 tags in square brackets (`[softly]`, `[sighs]`); EDGEwave converts them for other services. EDGEquest adds the line's `id` itself when it makes the quest: leave it as it is, since a voice take is kept by it.
+`direction` is plain words for a voice actor or a text-to-speech service. EDGEquest adds the line's `id` itself when it makes the quest: leave it as it is, since a voice take is kept by it.
+
+**Tags in the line.** A line can carry ElevenLabs v3 delivery tags in square brackets, such as `[softly]` or `[sighs]`. They are spoken, and left out of the subtitle. EDGEwave converts them for other services:
+
+```yaml
+    - V: "[whispers] Home. Something feels different."
+```
+
+The subtitle reads "Home. Something feels different." Put quotes around a line that starts with `[`, as YAML reads a bare `[` as a list.
+
+**Say, when the spoken words differ.** The line is the subtitle; `say` is what is spoken. Use `say` only when they should differ on purpose, for example when the spoken line tells more than the screen shows. While `say` is set, Generate speaks `say`: changing the line then changes only the subtitle. The beat page notes "Spoken words differ from the subtitle" when `say`'s words, without tags, are not the line's.
+
+**Hearing a take.** On the beat page, **▶ F** and **▶ M** play V's female and male takes from EDGEwave; anyone else's line has one **▶**. They are greyed out until there is a take. A take made before the line changed still plays, as it was made.
 
 ### Choices
 
@@ -195,7 +207,17 @@ A quest plays music and sounds by the game's **event names**, as the game's own 
 |---|---|---|
 | A beat's steps | `music: <cue>` | Starts or stops a music cue |
 | A beat's steps | `sound: <event>` | Plays a sound event on V |
+| A beat's steps | `sound: <event>` with `on: "<NodeRef>"` | Plays it on a thing in the world |
 | A scene's items, or an option's | `sound: <event>` | Plays a sound event on V at that point of the scene |
+
+**Where a sound plays.** A sound plays on V unless a beat's sound step says `on:` a thing in the world, by its NodeRef, as RedHotTools shows it:
+
+```yaml
+      - sound: sa_airdrop_package_land
+        on: "#ma_hey_spr_04_speaker"
+```
+
+The game's own quests do this for most of their sounds: 930 of the 1,377 sound nodes in their phases play on a placed speaker, a car or a crowd. A sound on a thing plays only while that thing is loaded, so pick one near where V is. In a scene, a sound plays on V, as V is the only one in EDGEquest's scenes so far. *Not tried in the game yet.*
 
 **Music cues.** The game's quests post their music as cues, one per moment: a cue whose name ends in `_START` begins it, and a matching `_STOP` ends it (`mus_q104_drone_flight_01_START`, then `mus_q104_drone_flight_02_STOP`). Start the music in one beat and stop it in each ending, or it plays on after the quest. A game quest's cues work outside that quest: q104's drone cues start and stop from a new quest (in-game test 6).
 
@@ -209,7 +231,7 @@ A quest plays music and sounds by the game's **event names**, as the game's own 
 
 A story that names an `edgewave_` sound the project does not have gets a checklist item: make it with EDGEwave's Custom Sound.
 
-**The picker.** On the Storyboard, **+ Step** has **Music** and **Sound**, and every scene's add row has **+ Sound**. Click a sound's name to pick another. With EDGEwave installed, the picker searches the project's own sounds (first) and the game's events, and **▶** plays one before you pick it: a sound plays at once in VS Code, and a music cue plays in the running game through REDnode, since music lives in the game's sound banks. Closing the picker stops it. Without EDGEwave, you type the name.
+**The picker.** On the Storyboard, **+ Step** has **Music** and **Sound**, and every scene's add row has **+ Sound**. Click a sound's name to pick another. With EDGEwave installed, the picker searches the project's own sounds (first) and the game's events, and **▶** plays one before you pick it: a sound plays at once in VS Code, and a music cue plays in the running game through REDnode, since music lives in the game's sound banks. Closing the picker stops it. Without EDGEwave, you type the name. Some of the game's events mute or duck the whole game while you try them: if the game goes quiet, open the pause menu and come back. On the beat page, a sound step has an **on** box: empty is V, or type a thing's NodeRef.
 
 ## The checklist
 

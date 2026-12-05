@@ -207,7 +207,7 @@ try {
     // Music and sound: made as the game's quests post them, read back in words; a name that is neither the
     // game's nor one of the project's custom sounds gets a checklist item, which ticks once the sound exists.
     const soundFile = path.join(proj, "sound_test.quest.yaml");
-    fs.writeFileSync(soundFile, "quest: Sound Test\nid: sound_test\nauthor: edgequest\nbeats:\n  a:\n    objective: Listen\n    steps:\n      - music: mus_q104_drone_flight_01_START\n      - scene: s\n      - sound: edgewave_test\n      - music: mus_q104_drone_flight_02_STOP\n      - done\nscenes:\n  s:\n    - V: Hear that?\n    - sound: sa_airdrop_package_land\n    - V: There it is.\n    - sound: sa_nope_not_a_sound\n");
+    fs.writeFileSync(soundFile, "quest: Sound Test\nid: sound_test\nauthor: edgequest\nbeats:\n  a:\n    objective: Listen\n    steps:\n      - music: mus_q104_drone_flight_01_START\n      - scene: s\n      - sound: edgewave_test\n      - sound: sa_airdrop_package_land\n        on: \"#ma_hey_spr_04_speaker\"\n      - music: mus_q104_drone_flight_02_STOP\n      - done\nscenes:\n  s:\n    - V: \"[whispers] Hear that?\"\n    - sound: sa_airdrop_package_land\n    - V: There it is.\n    - sound: sa_nope_not_a_sound\n");
     const sm = await core.makeQuest(proj, soundFile, bridge, { index: idx, noCheck: true });
     const sArchive = path.join(proj, "source", "archive", "mod", "edgequest", "sound_test");
     const sWords = sm.problems.length ? "" : core.questMarkdown("sound", core.readQuestFile(JSON.parse((await bridge.fileToJson(path.join(sArchive, "sound_test.questphase"))).json)));
@@ -217,7 +217,12 @@ try {
     fs.mkdirSync(path.join(proj, "source", "resources"), { recursive: true });
     fs.writeFileSync(path.join(proj, "source", "resources", "info.json"), JSON.stringify({ name: "smoke", customSounds: [{ name: "edgewave_test", type: "mod_sfx_low_occlusion", file: "edgewave_test.wav" }] }));
     const afterCustom = core.storyChecklist(fs.readFileSync(soundFile, "utf8"), proj).items.filter((i) => i.found?.startsWith("sound/")).map((i) => `${i.found}${i.done ? "+" : ""}`).join();
+    // A line's delivery tags are spoken, never shown: the subtitle has the words only (EDGEquest #7).
+    const sSubs = sm.problems.length ? "" : (await bridge.fileToJson(path.join(sArchive, "loc", "en-us", "subtitles", "s.json"))).json ?? "";
+    const heard = [...sSubs.matchAll(/"femaleVariant":\s*"([^"]*)"/g)].map((x) => x[1]);
+    check(heard.includes("Hear that?") && !heard.some((t) => t.includes("[")), "a line's [tags] are left out of its subtitle", heard.join(" | ") || "no subtitles");
     check(!sm.problems.length && /Play music mus_q104_drone_flight_01_START/.test(sWords) && /Play sound edgewave_test on V/.test(sWords) && /Play music mus_q104_drone_flight_02_STOP/.test(sWords) &&
+      /Play sound sa_airdrop_package_land on #ma_hey_spr_04_speaker/.test(sWords) &&
       audio === "sa_airdrop_package_land,sa_nope_not_a_sound" && soundItems === "sound/edgewave_test,sound/sa_nope_not_a_sound" && afterCustom === "sound/edgewave_test+,sound/sa_nope_not_a_sound",
       "music and sound: phase nodes and scene events as the game's, read back in words; unknown names on the checklist until a custom sound exists",
       sm.problems.map((x) => x.message).join("; ") || `${audio} | ${soundItems} | ${afterCustom} | ${sWords.split("\n").filter((l) => /Play/.test(l)).join(" / ")}`);

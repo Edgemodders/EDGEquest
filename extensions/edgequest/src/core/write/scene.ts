@@ -8,7 +8,7 @@ import { Attributes, Lifepaths, mainOption, type ChoiceOption, type SceneItem, t
 import { Instances, cname, handle, nodeRef, stableId, tweakId } from "./wk";
 import { GraphBuilder } from "./phase";
 import { SceneEntry, SceneExit, goExit } from "./layout";
-import { lineKey } from "../voice";
+import { lineKey, subtitleText } from "../voice";
 
 
 const NoId = 4294967295;
@@ -143,8 +143,9 @@ export async function writeScene(story: Story, spec: SceneSpec, inst: Instances)
             itemId: { $type: "scnscreenplayItemId", id: itemId }, locstringId: { $type: "scnlocLocstringId", ruid }, speaker: { $type: "scnActorId", id: V },
             usage: { $type: "scnscreenplayLineUsage", playerGenderMask: { $type: "scnGenderMask", mask: 3 } },
           });
-          texts.push({ id: ruid, text: l.text });
-          const ms = lineMs(l.text);
+          // Delivery tags ([whispers]) are spoken, never shown.
+          texts.push({ id: ruid, text: subtitleText(l.text) });
+          const ms = lineMs(subtitleText(l.text));
           const eventId = key(`${path}/${i}/event`);
           lastLineEvent = eventId;
           events.push(handle({

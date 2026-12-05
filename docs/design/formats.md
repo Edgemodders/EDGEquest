@@ -136,6 +136,8 @@ A sample of 300 of the 3,837 quest phases and 150 of the 4,627 scenes, read thro
 
 Music is posted as cue events per quest: `mus_q001_v_meets_dex_01_START_intro_dialogue_choice`, `..._02_take_the_chip` to `..._05_STOP_end_silent`; `mus_q104_drone_flight_01_START` and `_02_STOP`. Sound events are names such as `sa_airdrop_package_land`; scene events are mostly a performer's foley (`q004_sc_06_v_stands_up`). The two switches seen set `radio_station`. *Unverified:* whether a cue plays well outside its quest, and what the mix signposts do.
 
+**Where a phase's sound plays (every phase, game 2.5, 2026-12-04, for EDGEquest #7).** Of 1,377 `questAudioEventNodeType` nodes: 930 play on an object, through `objectRef`, always `type` `EntityRef` with a world NodeRef (`#ma_hey_spr_04_speaker`, a placed speaker; `#ue_metro_com_train`; `#mws_com_trauma_team_av_model`; a community's NodeRef with an entry in `names`, such as `cyberpsycho`; a few with `sceneActorContextName`); 148 on V (`isPlayer` 1); 11 are music; 288 name neither. 116 also set `emitter`. EDGEquest writes `on: "<NodeRef>"` as `objectRef` with that NodeRef and `isPlayer` 0. *Unverified in the game:* that a sound on such a node plays while it is loaded, and nothing when it is not.
+
 ## City scenes: how the game stages happenings (study, 2026-11-02)
 
 The game's random happenings in Night City are quest phases with no journal entry. Read through REDbridge 0.11.0 on game 2.5, with EDGEquest's own describer.

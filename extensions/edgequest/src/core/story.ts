@@ -69,9 +69,9 @@ export type StoryStep =
   | { kind: "scene"; scene: string }
   | { kind: "set"; fact: string; value: number; add: boolean }
   /** Posts one of the game's sound events (or a custom sound's, from EDGEwave): music starts or stops a
-   *  music cue (a mus_ event), sound plays on V. */
+   *  music cue (a mus_ event), sound plays on V, or on a thing in the world (`on:` its NodeRef). */
   | { kind: "music"; event: string }
-  | { kind: "sound"; event: string }
+  | { kind: "sound"; event: string; on?: string }
   | { kind: "done" }
   | { kind: "failed" };
 
@@ -163,6 +163,8 @@ const BeatName = /^[a-z0-9_]+$/;
 const Speakers = new Set(["V"]);
 /** A sound event's name, as the game's list and REDmod custom sounds write them. */
 const EventName = /^[A-Za-z0-9_]+$/;
+/** A world node's NodeRef, as the game's quests and RedHotTools write it: "#name" or "$/path/#name". */
+export const WorldNodeRef = /^(#|\$\/)\S+$/;
 
 /** The beats a scene can go to, in the order its go: items name them. */
 export function sceneGoes(spec: SceneSpec): string[] {
@@ -303,7 +305,9 @@ export function readStory(text: string): StoryRead {
         const f = readFact(o.set);
         if (!f) add(p, where, "set names a fact, optionally with a value: set: took, or set: { fact: took, to: 2 }, or set: { fact: count, add: 1 }.");
         else items.push({ kind: "set", ...f });
-      } else if (keys.length === 1 && keys[0] === "sound") {
+      } else if (keys[0] === "sound" && keys.every((k) => k === "sound" || k === "on")) {
+        // In a scene a sound plays on a performer, and V is the only one in EDGEquest's scenes so far.
+        if (o.on !== undefined && String(o.on).trim() !== "V") add([...p, "on"], where, `In a scene a sound plays on V, the one person in the scene. To play it on something in the world, make it a sound step of the beat, with on: there.`);
         const event = readEvent(o.sound, [...p, "sound"], where, "sound");
         if (event) items.push({ kind: "sound", event });
       } else if (keys.filter((k) => k !== "voice").length === 1) {
@@ -394,7 +398,13 @@ export function readStory(text: string): StoryRead {
     for (const kind of ["music", "sound"] as const) {
       if (!(kind in o)) continue;
       const event = readEvent(o[kind], [...p, kind], where, kind);
-      return event ? { kind, event } : undefined;
+      if (o.on === undefined || o.on === null) return event ? { kind, event } : undefined;
+      // Where a sound plays: on V, or on a thing in the world, as 930 of the game's 1,377 quest sound nodes
+      // do (an EntityRef to a world node: a speaker, a car, a community; EDGEquest #7, 2026-12-04).
+      const on = String(o.on).trim();
+      if (kind === "music") { add([...p, "on"], where, "Music plays everywhere, so it takes no on:. A sound step can play on a thing in the world."); return event ? { kind, event } : undefined; }
+      if (on !== "V" && !WorldNodeRef.test(on)) add([...p, "on"], where, `on is V (the default), or a thing in the world by its NodeRef, such as "#ma_hey_spr_04_speaker" or "$/03_night_city/.../#name", as RedHotTools shows it. A sound on a thing plays only while that thing is loaded.`);
+      return event ? { kind, event, ...(on !== "V" && WorldNodeRef.test(on) ? { on } : {}) } : undefined;
     }
     add(p, where, "objective" in o ? "A beat has one objective, under its name. Start a new beat for the next objective." : `Unknown step ${Object.keys(o).join(", ")}. Steps: ${StepKinds}.`);
     return undefined;

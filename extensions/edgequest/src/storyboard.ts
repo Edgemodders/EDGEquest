@@ -4,10 +4,11 @@
 // is a change to the story file's text (comments kept), so undo, save and the YAML stay the source; the
 // YAML is one click away.
 
+import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
 import {
-  setPath, addBeat, addOption, addScene, assignVoiceIds, boardModel, convertToBeats, deleteBeat, edgewaveLines, insertItem, moveItem, moveOption, readStory, removeItem, removeOption, setOption, type OptionChange,
+  type BoardModel, setPath, addBeat, addOption, addScene, assignVoiceIds, boardModel, convertToBeats, deleteBeat, edgewaveLines, insertItem, moveItem, moveOption, readStory, removeItem, removeOption, setOption, type OptionChange,
   renameObjective, renameOption, sceneLines, setChoiceGo, setLine, setLineVoice, setThen, setTodoDone,
   voiceArchiveDir, StoryEditError,
 } from "./core";
@@ -40,6 +41,7 @@ type Message =
   | { type: "addStep"; beat: string }
   | { type: "addSound"; list: Path; index: number }
   | { type: "editSound"; at: Path; kind: "music" | "sound"; event: string }
+  | { type: "soundOn"; at: Path; on: string }
   | { type: "moveStep"; beat: string; from: number; to: number }
   | { type: "removeStep"; beat: string; index: number };
 
@@ -71,11 +73,14 @@ export class StoryboardEditor implements vscode.CustomTextEditorProvider {
 
   async resolveCustomTextEditor(document: vscode.TextDocument, panel: vscode.WebviewPanel): Promise<void> {
     const media = vscode.Uri.joinPath(this.context.extensionUri, "media");
-    panel.webview.options = { enableScripts: true, localResourceRoots: [media] };
+    const project = path.dirname(document.uri.fsPath);
+    // EDGEwave's takes, played on the beat page (EDGEquest #7).
+    const takes = vscode.Uri.file(path.join(project, "source", "raw", "edgewave"));
+    panel.webview.options = { enableScripts: true, localResourceRoots: [media, takes] };
     panel.webview.html = this.html(panel.webview, media);
     const post = () => {
       try {
-        void panel.webview.postMessage({ type: "model", model: boardModel(document.getText(), document.uri.fsPath) });
+        void panel.webview.postMessage({ type: "model", model: withTakeUris(boardModel(document.getText(), document.uri.fsPath), project, panel.webview) });
       } catch (e) {
         this.log(`Storyboard: ${e instanceof Error ? e.message : String(e)}`);
       }
@@ -177,15 +182,17 @@ export class StoryboardEditor implements vscode.CustomTextEditorProvider {
       case "optionKind": return this.edit(document, (t) => setOption(t, m.option, m.change));
       case "addStep": return this.addStep(document, m.beat);
       case "addSound": {
-        const event = await pickSound("sound", path.dirname(document.uri.fsPath));
+        const event = await pickSound("sound", path.dirname(document.uri.fsPath), undefined, true);
         if (!event) return;
         return this.edit(document, (t) => insertItem(t, m.list, m.index, { sound: event }));
       }
       case "editSound": {
-        const event = await pickSound(m.kind, path.dirname(document.uri.fsPath), m.event);
+        const event = await pickSound(m.kind, path.dirname(document.uri.fsPath), m.event, m.at[0] === "scenes");
         if (!event || event === m.event) return;
         return this.edit(document, (t) => setPath(t, [...m.at, m.kind], event));
       }
+      // V is the default, so on: V is left out of the file.
+      case "soundOn": return this.edit(document, (t) => setPath(t, [...m.at, "on"], m.on && m.on !== "V" ? m.on : undefined));
       case "moveStep": return this.edit(document, (t) => moveItem(t, ["beats", m.beat, "steps"], m.from, m.to));
       case "removeStep": return this.edit(document, (t) => removeItem(t, ["beats", m.beat, "steps"], m.index));
     }
@@ -203,7 +210,7 @@ export class StoryboardEditor implements vscode.CustomTextEditorProvider {
       { label: "$(watch) Wait", detail: "A number of seconds", step: "wait" },
       { label: "$(symbol-variable) Set a fact", detail: "Remember something for later; the quest's id is put in front", step: "set" },
       { label: "$(music) Music", detail: "Start or stop a music cue: the game's own, by name (a cue's _STOP ends it)", step: "music" },
-      { label: "$(unmute) Sound", detail: "Play a sound on V: one of the game's, or a custom sound made with EDGEwave", step: "sound" },
+      { label: "$(unmute) Sound", detail: "Play a sound: one of the game's, or a custom sound made with EDGEwave. It plays on V; its on box can name a thing in the world instead", step: "sound" },
       ...(ending < 0 ? [{ label: "$(pass) The quest succeeds", detail: "Ends the quest here", step: "done" }, { label: "$(error) The quest fails", detail: "Ends the quest here", step: "failed" }] : []),
     ];
     const pick = await vscode.window.showQuickPick(kinds, { title: `New step in ${b.objective}` });
@@ -289,18 +296,35 @@ export class StoryboardEditor implements vscode.CustomTextEditorProvider {
     const css = webview.asWebviewUri(vscode.Uri.joinPath(media, "storyboard.css"));
     const js = webview.asWebviewUri(vscode.Uri.joinPath(media, "storyboard.js"));
     return `<!doctype html><html><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}'; media-src ${webview.cspSource};">
 <link rel="stylesheet" href="${css}"></head>
 <body><div id="app"><p class="muted">Reading the story…</p></div>
 <script nonce="${nonce}" src="${js}"></script></body></html>`;
   }
 }
 
+/** The model with each line's take files as URIs the webview can play; a take whose file is gone has none. */
+function withTakeUris(model: BoardModel, project: string, webview: vscode.Webview): BoardModel {
+  const uri = (rel?: string) => {
+    if (!rel) return undefined;
+    const file = path.resolve(project, rel);
+    const stat = fs.statSync(file, { throwIfNoEntry: false });
+    // The time in the query: a take made again under the same name is not played from the cache.
+    return stat?.isFile() ? webview.asWebviewUri(vscode.Uri.file(file)).with({ query: String(Math.round(stat.mtimeMs)) }).toString() : undefined;
+  };
+  for (const beat of Object.values(model.beats)) for (const scene of beat.scenes) for (const r of scene.rows) {
+    if (r.kind !== "line") continue;
+    r.female = uri(r.female);
+    r.male = uri(r.male);
+  }
+  return model;
+}
+
 const EventName = /^[A-Za-z0-9_]+$/;
 
 /** Picks a music cue or a sound event: the project's own sounds and the game's, through EDGEwave, with Play
  *  on each; without EDGEwave, by typing its name. */
-async function pickSound(kind: "music" | "sound", project: string, current?: string): Promise<string | undefined> {
+async function pickSound(kind: "music" | "sound", project: string, current?: string, inScene = false): Promise<string | undefined> {
   const typeIt = () => vscode.window.showInputBox({
     title: kind === "music" ? "Music cue" : "Sound", value: current,
     prompt: kind === "music" ? "A music cue's event name, such as mus_q104_drone_flight_01_START (its _STOP ends it)" : "A sound event's name, such as sa_airdrop_package_land, or edgewave_<name> for a custom sound from EDGEwave",
@@ -313,7 +337,11 @@ async function pickSound(kind: "music" | "sound", project: string, current?: str
   const playInGame: vscode.QuickInputButton = { iconPath: new vscode.ThemeIcon("play"), tooltip: "Play in the running game (music plays only there)" };
   const TypeName = "$(edit) Type a name...";
   const qp = vscode.window.createQuickPick<vscode.QuickPickItem>();
-  qp.title = kind === "music" ? "Music cue (game events from EDGEwave)" : "Sound (this project's and the game's, from EDGEwave)";
+  qp.title = kind === "music"
+    ? "Music cue (game events from EDGEwave)"
+    : `Sound (this project's and the game's, from EDGEwave): it plays on V${inScene ? "" : " unless the step's on box names a thing in the world"}`;
+  // Some events mute or duck the game's whole mix while trying them (EDGEquest #7, 2026-11-06).
+  const quiet: vscode.QuickPickItem = { label: "If the game goes quiet, open the pause menu and come back", kind: vscode.QuickPickItemKind.Separator };
   qp.placeholder = kind === "music" ? "Search: q104 drone, start, stop..." : "Search: door, alarm, airdrop...";
   qp.matchOnDescription = true;
   // Play plays at once; where EDGEwave can only show its Hear panel, the list stays open while it plays,
@@ -336,6 +364,8 @@ async function pickSound(kind: "music" | "sound", project: string, current?: str
       })),
       { label: TypeName, alwaysShow: true, description: "a name not listed" },
     ];
+    // A separator at the top labels the whole list, so the note stays in view while searching.
+    qp.items = [quiet, ...qp.items];
   };
   let timer: NodeJS.Timeout | undefined;
   qp.onDidChangeValue((v) => { clearTimeout(timer); timer = setTimeout(() => void search(v), 200); });

@@ -224,7 +224,7 @@
     const go = b.next && !card.ending ? ` <a data-select="${esc(b.next)}" title="Show that beat">→</a>` : "";
     const then = `<span class="then">Then ${pick}${go}${b.next && !card.ending ? `<span class="muted">, unless a choice goes elsewhere.</span>` : ""}</span>`;
     const steps = b.steps.map((s) => `<li class="step-row${s.never ? " never" : ""}"${s.never ? ' title="Never happens: every way out of the scene before it goes on to another beat."' : ""}>
-        <span class="grow">${s.sound ? `${s.sound.kind === "music" ? "♫" : "♪"} ${s.sound.kind} ${soundLink(s.sound.kind, s.sound.event, ["beats", b.name, "steps", s.index])}` : esc(s.words)}</span>${tools({ up: !s.first, down: !s.last, attrs: `data-beat="${esc(b.name)}" data-step="${s.index}"`, act: "step" })}</li>`).join("");
+        <span class="grow">${s.sound ? `${s.sound.kind === "music" ? "♫" : "♪"} ${s.sound.kind} ${soundLink(s.sound.kind, s.sound.event, ["beats", b.name, "steps", s.index])}${s.sound.kind === "sound" ? soundOn(s.sound.on, ["beats", b.name, "steps", s.index]) : ""}` : esc(s.words)}</span>${tools({ up: !s.first, down: !s.last, attrs: `data-beat="${esc(b.name)}" data-step="${s.index}"`, act: "step" })}</li>`).join("");
     const scenes = b.scenes.map((s) => {
       const rows = s.rows.map((r) => row(r, s)).join("");
       return `<h3>💬 ${esc(s.name)}${s.call ? ` <span class="muted">phone call with ${esc(s.call)}</span>` : ""}${s.lines ? `<button class="small" data-act="generate" data-scene="${esc(s.name)}">Voice all ${plural(s.lines, "line")}</button>` : ""}</h3>${rows}`;
@@ -243,6 +243,12 @@
   /** A music or sound event's name; clicking it picks another. */
   function soundLink(kind, event, at) {
     return `<a data-act="editSound" data-kind="${kind}" data-event="${esc(event)}" data-at="${esc(JSON.stringify(at))}" title="Pick another ${kind === "music" ? "music cue" : "sound"}"><code>${esc(event)}</code></a>`;
+  }
+
+  /** Where a beat's sound plays: V, or a thing in the world by its NodeRef. */
+  function soundOn(on, at) {
+    return ` <span class="muted">on</span> <input type="text" class="on" data-on-of="${esc(JSON.stringify(at))}" value="${esc(on ?? "")}" placeholder="V"
+      title="Where it plays: V (empty), or a thing in the world by its NodeRef, such as #ma_hey_spr_04_speaker, as RedHotTools shows it. A sound on a thing plays only while that thing is loaded.">`;
   }
 
   /** ↑ ↓ ✕ for a row; `attrs` say which row, `act` which kind of thing it is. */
@@ -289,15 +295,41 @@
     const speaker = scene.speakers.length > 1
       ? `<select data-speaker-of="${key}">${scene.speakers.map((s) => `<option${s === r.speaker ? " selected" : ""}>${esc(s)}</option>`).join("")}</select>`
       : `<b>${esc(r.speaker)}</b>`;
+    const spoken = r.say ? "Say" : "the line";
     return `<div class="row line ${d}">
-      <div class="said">${speaker}<input type="text" class="line-text" data-text-of="${key}" value="${esc(r.text)}" title="What is said">
+      <div class="said">${speaker}<input type="text" class="line-text" data-text-of="${key}" value="${esc(r.text)}" title="The subtitle. Tags such as [whispers] are spoken, and left out of the subtitle.">
         <span class="status ${r.status}">${StatusWords[r.status]}</span>
-        <button class="small" data-act="generate" data-scene="${esc(scene.name)}" data-line="${key}">${r.status === "none" ? "Generate" : "Regenerate"}</button>
+        ${takeButtons(r)}
+        <button class="small" data-act="generate" data-scene="${esc(scene.name)}" data-line="${key}" title="Voice ${spoken} through EDGEwave">${r.status === "none" ? "Generate" : "Regenerate"}</button>
         ${tools({ up: !r.first, down: !r.last, attrs: `${at} data-what="line"`, act: "item" })}</div>
       <div class="voice">
         <label>Direction</label><input type="text" data-line="${key}" data-field="direction" value="${esc(r.direction)}" placeholder="How it is spoken, in plain words: tired, half to themself">
-        <label>Say</label><input type="text" data-line="${key}" data-field="say" value="${esc(r.say)}" placeholder="As spoken, with tags: [sighs] Long day.">
-      </div></div>`;
+        <label>Say</label><input type="text" data-line="${key}" data-field="say" value="${esc(r.say)}" placeholder="Only when the spoken words differ from the line: [sighs] Long day, man." title="What is spoken, when it differs from the line above. While Say is set, Generate speaks Say: changing the line changes only the subtitle.">
+      </div>${r.differs ? `<div class="note">Spoken words differ from the subtitle.</div>` : ""}</div>`;
+  }
+
+  /** ▶ F and ▶ M for V's two takes, ▶ for anyone else's one; greyed out until there is a take. */
+  function takeButtons(r) {
+    const stale = r.status === "stale" ? " (made before the line changed)" : "";
+    const button = (label, uri, who) => `<button class="small play" data-act="play" data-take="${esc(uri ?? "")}"${uri ? ` title="Play ${who} take${stale}"` : ' disabled title="No take yet"'}>${label}</button>`;
+    return r.speaker === "V"
+      ? button("▶ F", r.female, "the female V's") + button("▶ M", r.male, "the male V's")
+      : button("▶", r.female ?? r.male, "the");
+  }
+
+  // One take plays at a time; a second click on the playing one stops it.
+  let playing;
+  function play(button) {
+    const uri = button.dataset.take;
+    const same = playing && playing.uri === uri;
+    if (playing) { playing.audio.pause(); playing.button?.classList.remove("on"); playing = undefined; }
+    if (same || !uri) return;
+    const audio = new Audio(uri);
+    playing = { uri, audio, button };
+    button.classList.add("on");
+    const done = () => { if (playing?.audio === audio) { button.classList.remove("on"); playing = undefined; } };
+    audio.addEventListener("ended", done);
+    audio.play().catch(done);
   }
 
   function checklist() {
@@ -328,6 +360,7 @@
     else if (act === "make") post({ type: "make" });
     else if (act === "made") post({ type: "made" });
     else if (act === "refresh") { view = undefined; save(); post({ type: "ready" }); }
+    else if (act === "play") play(t);
     else if (act === "generate") post({ type: "generate", scene: t.dataset.scene, line: t.dataset.line ? JSON.parse(t.dataset.line) : undefined });
     else if (act === "insert") post({ type: "insert", list: JSON.parse(t.dataset.list), index: Number(t.dataset.index), what: t.dataset.what, speaker: t.dataset.speaker });
     else if (act?.startsWith("item-")) {
@@ -367,6 +400,7 @@
       const v = t.value.trim().toLowerCase();
       post({ type: "optionKind", option: JSON.parse(t.dataset.payOf), change: { pay: /^\d+$/.test(v) ? Number(v) : v } });
     }
+    else if (t.dataset.onOf) post({ type: "soundOn", at: JSON.parse(t.dataset.onOf), on: t.value.trim() });
     else if (t.dataset.then) post({ type: "then", beat: t.dataset.then, then: t.value });
     else if (t.dataset.todo !== undefined) post({ type: "todo", index: Number(t.dataset.todo), done: t.checked });
     else if (t.dataset.optionName !== undefined) { if (t.value.trim() && t.value.trim() !== t.dataset.optionName) post({ type: "renameOption", choice: JSON.parse(t.dataset.choice), option: t.dataset.optionName, to: t.value }); else t.value = t.dataset.optionName; }

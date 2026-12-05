@@ -132,9 +132,13 @@ export async function writePhase(story: Story, files: Layout, inst: Instances, a
         }
         case "music":
         case "sound": {
-          // As the game's quests post them: a music cue on no object, a sound on V (q104's phases, 2026-10-24).
+          // As the game's quests post them: a music cue on no object, a sound on V (q104's phases, 2026-10-24),
+          // or a sound on a thing in the world by its NodeRef (930 of the game's 1,377 sound nodes, 2026-12-04).
           const music = s.kind === "music";
-          const type = handle(await inst.make("questAudioEventNodeType", { event: { $type: "audioAudEventStruct", event: cname(s.event) }, isMusic: music ? 1 : 0, isPlayer: music ? 0 : 1 }));
+          const on = s.kind === "sound" ? s.on : undefined;
+          const type = handle(await inst.make("questAudioEventNodeType", {
+            event: { $type: "audioAudEventStruct", event: cname(s.event) }, isMusic: music ? 1 : 0, isPlayer: music || on ? 0 : 1, ...(on ? { objectRef: entityRef(on) } : {}),
+          }));
           chain(await g.node("questAudioNodeDefinition", { type }, ["In"], ["Out"]));
           break;
         }
