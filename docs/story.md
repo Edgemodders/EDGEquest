@@ -179,13 +179,22 @@ An option with nothing after it (`then: []`) ends the scene, and the beat goes o
 | Key | What it does | In the game |
 |---|---|---|
 | `main: yes` or `main: no` | Yellow or white. Without it, an option that goes to a beat or sets a fact is yellow, as the game marks options that move the story on | Yellow text, or white |
-| `lifepath: corpo`, `nomad` or `streetkid` | Only a V with that lifepath sees the option | The lifepath's tag in front of it |
+| `lifepath: corpo`, `nomad` or `streetkid` | Only a V with that lifepath sees the option; for any other V it is not there at all (seen in the game, test 8) | The lifepath's tag in front of it |
 | `check: { <attribute>: <difficulty> }` | V needs the attribute at that level. Attributes: `body`, `intelligence`, `reflexes`, `tech` (Technical Ability), `cool`. Difficulties: `easy`, `medium`, `hard`, `impossible` | The attribute's tag. Passed, it shows V's value (`15`), and the option can be chosen. Failed, it shows V's value over the number needed (`15 / 20`), and the option is dimmed and locked |
 | `pay: <eddies>` or `pay: <difficulty>` | V pays on choosing it: that many eddies, or a price that grows with V's level | The price's tag; locked when V has too little. Choosing it takes the money |
 
 One kind per option. Every choice keeps at least one option open to everyone, so no V is ever stuck.
 
-The difficulty's number grows with V's level: at a high level, `hard` can ask for 20, the top of the attribute scale. For a check most players can pass, use `easy` or `medium`.
+The difficulty's number grows with V's level, on the game's own curves (`attribute_checks.curveset`):
+
+| Difficulty | V at level 1 | V at level 40 |
+|---|---|---|
+| `easy` | 4 | 10 |
+| `medium` | 5 | 15 |
+| `hard` | 6 | 20 |
+| `impossible` | 20 | 20 |
+
+So at a high level, `hard` asks for 20, the top of the attribute scale. For a check most players can pass, use `easy` or `medium`.
 
 A failed check in a dialogue looks different from a failed check on an object. In a dialogue, the option is dimmed and only its tag shows the fail colour. On a door or a container (Force Open), the whole prompt turns red.
 
