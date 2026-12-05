@@ -174,18 +174,25 @@ export async function checkQuestMod(mod: ModFiles, bridge: BridgeClient | undefi
   for (const j of journals) if (!xl.journals.some((x) => key(x.path) === key(j))) add("error", "journal-not-loaded", `${j} is in the mod but no .xl lists it under journal:, so the game never sees its entries.`, j);
   for (const b of blocks) if (!xl.blocks.some((x) => key(x.path) === key(b))) add("error", "block-not-loaded", `${b} is in the mod but no .xl lists it under streaming: blocks:, so its places and people do not exist in the game.`, b);
 
-  // 2. Files that replace the game's own (same path). Localization files are the worst case.
-  if (bridge) {
-    for (const f of mod.files.keys()) {
-      if (!/\.(json|questphase|quest|scene|journal)$/i.test(f)) continue;
-      if (await gameHas(f)) {
-        const loc = /\\localization\\/i.test(f);
-        add(loc ? "error" : "warning", "replaces-game-file",
-          loc
-            ? `${f} replaces the game's own file of that name. Every other mod that adds to it is lost, and only this language changes. Put new entries in the mod's own file and list it in the .xl under localization: instead.`
-            : `${f} replaces the game's own file. That conflicts with any other mod touching it and with game updates. Prefer adding a new file through ArchiveXL (quest: phases: for a phase).`, f);
-      }
+  // 2. Files that replace the game's own (same path). Localization files are the worst case. Any other
+  //    file at a game path changes the game for everyone who has the mod (EDGEquest #5: a test quest
+  //    shipped a garment mesh by mistake). A mod's own files live under mod\, which the game never uses.
+  for (const f of mod.files.keys()) {
+    if (/^mod\\/i.test(f)) continue;
+    const quest = /\.(questphase|quest|scene|journal)$/i.test(f);
+    const loc = /\\localization\\/i.test(f) && /\.json$/i.test(f);
+    const found = await gameHas(f);
+    if (found === false) continue;
+    if (found === undefined) {
+      if (/^(base|ep1)\\/i.test(f)) add("warning", "replaces-game-file", `${f} is at a game path, so it probably replaces the game's own file (not checked: the game's files cannot be read without REDbridge). If the quest does not mean to change it, remove it from the mod.`, f);
+      continue;
     }
+    add(loc ? "error" : "warning", "replaces-game-file",
+      loc
+        ? `${f} replaces the game's own file of that name. Every other mod that adds to it is lost, and only this language changes. Put new entries in the mod's own file and list it in the .xl under localization: instead.`
+        : quest
+          ? `${f} replaces the game's own file. That conflicts with any other mod touching it and with game updates. Prefer adding a new file through ArchiveXL (quest: phases: for a phase).`
+          : `${f} replaces the game's own file, so everyone with this mod gets this copy wherever the game uses it, not only in the quest. If the quest does not mean to change it, remove it from the mod; if it does, give the quest its own copy under mod\\ and point to that, or ship the change as a mod of its own.`, f);
   }
 
   // 3. Phases: how each one starts.
