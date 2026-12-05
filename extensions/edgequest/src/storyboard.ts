@@ -197,7 +197,7 @@ export class StoryboardEditor implements vscode.CustomTextEditorProvider {
       case "soundOn": {
         const wrong = m.on ? soundOnProblem(m.on) : undefined;
         if (wrong) { void vscode.window.showWarningMessage(`Not saved: ${wrong}`); return; }
-        return this.edit(document, (t) => setPath(t, [...m.at, "on"], m.on && m.on !== "V" ? m.on : undefined));
+        return this.edit(document, (t) => setPath(t, [...m.at, "on"], m.on && !/^v$/i.test(m.on) ? m.on : undefined));
       }
       case "moveStep": return this.edit(document, (t) => moveItem(t, ["beats", m.beat, "steps"], m.from, m.to));
       case "removeStep": return this.edit(document, (t) => removeItem(t, ["beats", m.beat, "steps"], m.index));

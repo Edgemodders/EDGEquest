@@ -168,7 +168,7 @@ export const WorldNodeRef = /^(#|\$\/)\S+$/;
 
 /** What is wrong with a sound's on: value, or undefined when it is V or a NodeRef. A bare name gets its # offered. */
 export function soundOnProblem(on: string): string | undefined {
-  if (on === "V" || WorldNodeRef.test(on)) return undefined;
+  if (/^v$/i.test(on) || WorldNodeRef.test(on)) return undefined;
   const hint = /^[A-Za-z0-9_]+$/.test(on) ? ` Did you mean "#${on}"?` : "";
   return `on is V (the default), or a thing in the world by its NodeRef, such as "#ma_hey_spr_04_speaker" or "$/03_night_city/.../#name", as RedHotTools shows it. A sound on a thing plays only while that thing is loaded.${hint}`;
 }
@@ -314,7 +314,7 @@ export function readStory(text: string): StoryRead {
         else items.push({ kind: "set", ...f });
       } else if (keys[0] === "sound" && keys.every((k) => k === "sound" || k === "on")) {
         // In a scene a sound plays on a performer, and V is the only one in EDGEquest's scenes so far.
-        if (o.on !== undefined && String(o.on).trim() !== "V") add([...p, "on"], where, `In a scene a sound plays on V, the one person in the scene. To play it on something in the world, make it a sound step of the beat, with on: there.`);
+        if (o.on !== undefined && !/^v$/i.test(String(o.on).trim())) add([...p, "on"], where, `In a scene a sound plays on V, the one person in the scene. To play it on something in the world, make it a sound step of the beat, with on: there.`);
         const event = readEvent(o.sound, [...p, "sound"], where, "sound");
         if (event) items.push({ kind: "sound", event });
       } else if (keys.filter((k) => k !== "voice").length === 1) {
