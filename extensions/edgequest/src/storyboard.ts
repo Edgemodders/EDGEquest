@@ -10,7 +10,7 @@ import * as vscode from "vscode";
 import {
   type BoardModel, setPath, addBeat, addOption, addScene, assignVoiceIds, boardModel, convertToBeats, deleteBeat, edgewaveLines, insertItem, moveItem, moveOption, readStory, removeItem, removeOption, setOption, type OptionChange,
   renameObjective, renameOption, sceneLines, setChoiceGo, setLine, setLineVoice, setThen, setTodoDone,
-  voiceArchiveDir, StoryEditError,
+  voiceArchiveDir, soundOnProblem, StoryEditError,
 } from "./core";
 
 type Path = (string | number)[];
@@ -192,7 +192,13 @@ export class StoryboardEditor implements vscode.CustomTextEditorProvider {
         return this.edit(document, (t) => setPath(t, [...m.at, m.kind], event));
       }
       // V is the default, so on: V is left out of the file.
-      case "soundOn": return this.edit(document, (t) => setPath(t, [...m.at, "on"], m.on && m.on !== "V" ? m.on : undefined));
+      // A value that is not V or a NodeRef is not written: written, it would be a problem that hides the board,
+      // and the box that caused it with it. The box keeps the text to correct.
+      case "soundOn": {
+        const wrong = m.on ? soundOnProblem(m.on) : undefined;
+        if (wrong) { void vscode.window.showWarningMessage(`Not saved: ${wrong}`); return; }
+        return this.edit(document, (t) => setPath(t, [...m.at, "on"], m.on && m.on !== "V" ? m.on : undefined));
+      }
       case "moveStep": return this.edit(document, (t) => moveItem(t, ["beats", m.beat, "steps"], m.from, m.to));
       case "removeStep": return this.edit(document, (t) => removeItem(t, ["beats", m.beat, "steps"], m.index));
     }

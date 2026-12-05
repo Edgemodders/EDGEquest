@@ -166,6 +166,13 @@ const EventName = /^[A-Za-z0-9_]+$/;
 /** A world node's NodeRef, as the game's quests and RedHotTools write it: "#name" or "$/path/#name". */
 export const WorldNodeRef = /^(#|\$\/)\S+$/;
 
+/** What is wrong with a sound's on: value, or undefined when it is V or a NodeRef. A bare name gets its # offered. */
+export function soundOnProblem(on: string): string | undefined {
+  if (on === "V" || WorldNodeRef.test(on)) return undefined;
+  const hint = /^[A-Za-z0-9_]+$/.test(on) ? ` Did you mean "#${on}"?` : "";
+  return `on is V (the default), or a thing in the world by its NodeRef, such as "#ma_hey_spr_04_speaker" or "$/03_night_city/.../#name", as RedHotTools shows it. A sound on a thing plays only while that thing is loaded.${hint}`;
+}
+
 /** The beats a scene can go to, in the order its go: items name them. */
 export function sceneGoes(spec: SceneSpec): string[] {
   const found: string[] = [];
@@ -403,7 +410,8 @@ export function readStory(text: string): StoryRead {
       // do (an EntityRef to a world node: a speaker, a car, a community; EDGEquest #7, 2026-12-04).
       const on = String(o.on).trim();
       if (kind === "music") { add([...p, "on"], where, "Music plays everywhere, so it takes no on:. A sound step can play on a thing in the world."); return event ? { kind, event } : undefined; }
-      if (on !== "V" && !WorldNodeRef.test(on)) add([...p, "on"], where, `on is V (the default), or a thing in the world by its NodeRef, such as "#ma_hey_spr_04_speaker" or "$/03_night_city/.../#name", as RedHotTools shows it. A sound on a thing plays only while that thing is loaded.`);
+      const wrong = soundOnProblem(on);
+      if (wrong) add([...p, "on"], where, wrong);
       return event ? { kind, event, ...(on !== "V" && WorldNodeRef.test(on) ? { on } : {}) } : undefined;
     }
     add(p, where, "objective" in o ? "A beat has one objective, under its name. Start a new beat for the next objective." : `Unknown step ${Object.keys(o).join(", ")}. Steps: ${StepKinds}.`);
