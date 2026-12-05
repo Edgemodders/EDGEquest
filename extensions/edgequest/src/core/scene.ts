@@ -38,6 +38,8 @@ export type SceneNodeKind = "start" | "end" | "section" | "choice" | "quest" | "
 
 export interface SceneStep {
   id: number;
+  /** Where the node is in the file's JSON, for REDcode's openFile (sceneGraph.Data.graph.4). */
+  path: string;
   type: string;
   kind: SceneNodeKind;
   /** One line in plain words. */
@@ -128,17 +130,19 @@ export function readScene(json: Json, subtitles?: Map<string, string>): SceneFil
 
   const allOptions: SceneOption[] = [];
   const steps: SceneStep[] = [];
-  for (const entry of root.sceneGraph?.Data?.graph ?? root.sceneGraph?.graph ?? []) {
+  const graphPath = root.sceneGraph?.Data?.graph ? "sceneGraph.Data.graph" : "sceneGraph.graph";
+  for (const [i, entry] of (root.sceneGraph?.Data?.graph ?? root.sceneGraph?.graph ?? []).entries()) {
     const d = deref(entry, h);
     if (!d?.$type) continue;
     const id = Number(d.nodeId?.id);
+    const path = `${graphPath}.${i}`;
     const sockets: { name: number; ordinal: number; to: number[] }[] = (d.outputSockets ?? []).map((s: Json) => ({
       name: Number(s.stamp?.name ?? 0),
       ordinal: Number(s.stamp?.ordinal ?? 0),
       to: (s.destinations ?? []).map((x: Json) => Number(x.nodeId?.id)),
     }));
     const next = sockets.filter((s) => s.to.length).map((s) => ({ socket: `${s.name}.${s.ordinal}`, to: s.to }));
-    const step: SceneStep = { id, type: d.$type, kind: "other", text: "", next };
+    const step: SceneStep = { id, path, type: d.$type, kind: "other", text: "", next };
     switch (d.$type) {
       case "scnStartNode": step.kind = "start"; step.text = "Start"; break;
       case "scnEndNode": step.kind = "end"; step.text = str(d.type) === "Terminating" ? "End" : "End (continue)"; break;
@@ -170,7 +174,7 @@ export function readScene(json: Json, subtitles?: Map<string, string>): SceneFil
         step.kind = "quest";
         const q = deref(d.questNode, h);
         if (q) {
-          const node: QuestNode = { id, type: String(q.$type), data: q, sockets: [] };
+          const node: QuestNode = { id, path: `${path}.Data.questNode`, type: String(q.$type), data: q, sockets: [] };
           step.info = describeNode(node, h);
           step.text = step.info.text;
         }

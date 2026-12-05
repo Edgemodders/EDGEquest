@@ -49,6 +49,18 @@ try {
   check(/Wait until|If |Set fact|Journal:/.test(md), "sq030 in plain words");
   check(!/Phase 0\b/.test(md) && !sum.phases.includes("0") && !sum.scenes.includes("0"), "inline phases do not read as a phase file \"0\"");
 
+  // A step's path finds its node in the file's JSON, inline phases too: the quest page's raw link opens REDcode there (#2).
+  const sq030Json = await read("base\\quest\\side_quests\\sq030\\phases\\sq030.questphase");
+  const at = (json, p) => p.split(".").reduce((x, k) => x?.[k], json.Data.RootChunk);
+  const nodeAt = (json, p) => { const x = at(json, p); return x?.Data ?? x; };
+  const flat = (list) => list.flatMap((s) => [s, ...(s.inner ? flat(s.inner) : [])]);
+  const sqSteps = flat(core.steps(sq030.graph, sq030.handles));
+  const wrong = sqSteps.filter((s) => Number(nodeAt(sq030Json, s.path)?.id) !== s.id);
+  check(sqSteps.length > 400 && !wrong.length && sqSteps.some((s) => s.path.includes("phaseGraph")), "every step's path finds its node in the file, inline phases too", wrong.slice(0, 3).map((s) => `${s.id} at ${s.path}`).join(", ") || `${sqSteps.length} steps`);
+  const sceneJson = await read("base\\quest\\side_quests\\sq030\\scenes\\sq030_01_dam_meetup.scene");
+  const sceneWrong = core.readScene(sceneJson).steps.filter((s) => Number(nodeAt(sceneJson, s.path)?.nodeId?.id) !== s.id);
+  check(!sceneWrong.length, "every scene node's path finds it in the file", sceneWrong.slice(0, 3).map((s) => `${s.id} at ${s.path}`).join(", "));
+
   const scene = core.readScene(await read("base\\quest\\side_quests\\sq030\\scenes\\sq030_01_dam_meetup.scene"));
   check(scene.lines.length === 59 && scene.options.length === 13, "sq030_01_dam_meetup lines, and options in its choices", `${scene.lines.length} lines, ${scene.options.length} options`);
   check(scene.actors.some((a) => a.player), "the scene has the player");

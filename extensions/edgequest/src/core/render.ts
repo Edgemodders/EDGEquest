@@ -7,6 +7,8 @@ import { sceneOrder, type SceneFile } from "./scene";
 
 export interface Step extends StepInfo {
   id: number;
+  /** Where the node is in the file's JSON, for REDcode's openFile (graph.Data.nodes.12). */
+  path: string;
   type: string;
   /** Where each output leads: "socket -> node id (input socket)". */
   next: { socket: string; node: number; input: string }[];
@@ -22,6 +24,7 @@ export function steps(graph: QuestGraph, handles: Map<string, unknown>): Step[] 
       return {
         ...info,
         id: n.id,
+        path: n.path,
         type: n.type,
         next: graph.edges.filter((e) => e.from.node === n.id).map((e) => ({ socket: e.from.socket, node: e.to.node, input: e.to.socket })),
         inner: n.inner ? steps(n.inner, handles) : undefined,

@@ -10,6 +10,7 @@ What changed in EDGEquest, newest first. Add a line under **Unreleased** in the 
 - A line can carry ElevenLabs v3 delivery tags such as `[whispers]`: they are spoken and left out of the subtitle, so `say:` is needed only when the spoken words really differ. The beat page notes when Say's words differ from the subtitle, and Say's tooltip says that Generate speaks Say while it is set.
 - A beat's sound step can play on a thing in the world: `on: "<NodeRef>"`, as most of the game's own quest sounds do. Without it, a sound plays on V, as before. The beat page has an **on** box for it.
 - The music and sound picker says what to do if the game goes quiet: open the pause menu and come back.
+- Quest and scene pages: each step has its own **raw** link, which opens the file in REDcode's editor with that node selected (REDcode 0.10.4 or later). The page's **Raw** still opens the whole file.
 
 **Changed**
 

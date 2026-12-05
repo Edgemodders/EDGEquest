@@ -14,6 +14,9 @@ export interface QuestSocket {
 
 export interface QuestNode {
   id: number;
+  /** Where the node is in the file's JSON, from the root chunk, as REDcode's openFile takes it
+   *  (graph.Data.nodes.12; an inline phase's: graph.Data.nodes.3.Data.phaseGraph.Data.nodes.0). */
+  path: string;
   /** The node class, such as questPauseConditionNodeDefinition. */
   type: string;
   /** The node's own JSON, with handles left as they are. */
@@ -75,15 +78,15 @@ function collectHandles(x: Json, into: Map<string, Json>): void {
 
 const handleId = (x: Json): string | undefined => (x && typeof x === "object" ? String(x.HandleId ?? x.HandleRefId ?? "") || undefined : undefined);
 
-function readGraph(def: Json, handles: Map<string, Json>): QuestGraph {
+function readGraph(def: Json, handles: Map<string, Json>, at: string): QuestGraph {
   const nodes: QuestNode[] = [];
   // socket handle id -> the node and socket name that own it, for this graph
   const owner = new Map<string, { node: number; socket: string }>();
   const connections = new Map<string, Json>();
-  for (const entry of def?.nodes ?? []) {
+  for (const [i, entry] of (def?.nodes ?? []).entries()) {
     const data = deref(entry, handles);
     if (!data) continue;
-    const node: QuestNode = { id: Number(data.id ?? -1), type: String(data.$type), data, sockets: [] };
+    const node: QuestNode = { id: Number(data.id ?? -1), path: `${at}.${i}`, type: String(data.$type), data, sockets: [] };
     for (const s of data.sockets ?? []) {
       const sd = deref(s, handles);
       if (!sd) continue;
@@ -98,7 +101,7 @@ function readGraph(def: Json, handles: Map<string, Json>): QuestGraph {
       }
     }
     const inner = deref(data.phaseGraph, handles);
-    if (inner?.nodes) node.inner = readGraph(inner, handles);
+    if (inner?.nodes) node.inner = readGraph(inner, handles, `${node.path}.Data.phaseGraph.Data.nodes`);
     nodes.push(node);
   }
   const edges: QuestEdge[] = [];
@@ -117,7 +120,7 @@ export function readQuestFile(json: Json): QuestFile {
   const handles = new Map<string, Json>();
   collectHandles(root, handles);
   const def = deref(root.graph, handles);
-  return { type: String(root.$type), graph: readGraph(def, handles), prefabs: root.phasePrefabs ?? [], handles };
+  return { type: String(root.$type), graph: readGraph(def, handles, "graph.Data.nodes"), prefabs: root.phasePrefabs ?? [], handles };
 }
 
 /**

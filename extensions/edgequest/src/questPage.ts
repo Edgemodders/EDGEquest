@@ -36,10 +36,10 @@ export class QuestPages {
         this.panel = undefined;
         this.history = [];
       });
-      this.panel.webview.onDidReceiveMessage((m: { open?: string; raw?: string; back?: boolean; copy?: string }) => {
+      this.panel.webview.onDidReceiveMessage((m: { open?: string; raw?: string; node?: string; back?: boolean; copy?: string }) => {
         if (m.open) void this.open(m.open, true);
         else if (m.back && this.history.length) void this.open(this.history.pop()!, false);
-        else if (m.raw) void openRaw(this.host.local?.(m.raw) ?? m.raw);
+        else if (m.raw) void openRaw(this.host.local?.(m.raw) ?? m.raw, m.node || undefined);
         else if (m.copy) void vscode.env.clipboard.writeText(m.copy).then(() => vscode.window.setStatusBarMessage(`Copied ${m.copy}`, 2000));
       });
     }
@@ -93,7 +93,7 @@ export class QuestPages {
         rows.push(`<div class="step k-${s.kind}" id="n${s.id}" style="margin-left:${depth * 1.5}em">
           <span class="icon">${KindIcon[s.kind] ?? "·"}</span><span class="id">${s.id}</span>
           <span class="text">${text}${words.length ? `<span class="words"> “${words.map((w) => esc(w!)).join("”, “")}”</span>` : ""}</span>
-          ${next.length ? `<span class="next">${next.join(" ")}</span>` : ""}</div>`);
+          ${next.length ? `<span class="next">${next.join(" ")}</span>` : ""}${rawLink(gamePath, s.path)}</div>`);
         if (s.inner) render(s.inner, depth + 1);
       }
     };
@@ -112,7 +112,7 @@ export class QuestPages {
     const rows: string[] = [];
     for (const s of sceneOrder(scene)) {
       const next = s.kind === "choice" ? "" : s.next.map((n) => n.to.map((t) => `<a class="goto" data-node="${t}">→ ${t}</a>`).join(" ")).join(" ");
-      rows.push(`<div class="step k-${s.kind}" id="n${s.id}"><span class="icon">${KindIcon[s.kind] ?? "·"}</span><span class="id">${s.id}</span><span class="text">${esc(s.text)}</span>${next ? `<span class="next">${next}</span>` : ""}</div>`);
+      rows.push(`<div class="step k-${s.kind}" id="n${s.id}"><span class="icon">${KindIcon[s.kind] ?? "·"}</span><span class="id">${s.id}</span><span class="text">${esc(s.text)}</span>${next ? `<span class="next">${next}</span>` : ""}${rawLink(gamePath, s.path)}</div>`);
       for (const l of s.lines ?? []) rows.push(`<div class="line"><b>${esc(l.speaker)}</b>${l.addressee && l.addressee !== l.speaker ? ` <span class="muted">to ${esc(l.addressee)}</span>` : ""}: ${l.text ? esc(l.text) : `<span class="muted">(no text, ${esc(l.stringId)})</span>`}</div>`);
       for (const o of s.options ?? []) rows.push(`<div class="line option${o.main ? " main" : ""}"${o.main ? ' title="Yellow: moves the story on"' : ""}>◆ ${o.tag ? `<span class="tag">[${esc(o.tag)}]</span> ` : ""}${o.text ? esc(o.text) : `<span class="muted">(no text, ${esc(o.stringId)})</span>`}${o.condition ? ` <span class="muted">[${esc(o.condition)}]</span>` : ""} ${o.to.map((t) => `<a class="goto" data-node="${t}">→ ${t}</a>`).join(" ")}</div>`);
     }
@@ -144,6 +144,7 @@ export class QuestPages {
   a { color: var(--vscode-textLink-foreground); cursor: pointer; text-decoration: none; } a:hover { text-decoration: underline; }
   code { font-family: var(--vscode-editor-font-family); font-size: .92em; } aside ul { padding-left: 1.1em; } aside li { margin: .2em 0; word-break: break-word; } .refs code { display: inline-block; margin: 0 .4em .2em 0; }
   .error { color: var(--vscode-errorForeground); }
+  .raw { font-size: .8em; color: var(--vscode-descriptionForeground); opacity: .5; margin-left: auto; } .step:hover .raw { opacity: 1; } .raw:hover { color: var(--vscode-textLink-foreground); }
   .trail { display: flex; align-items: center; gap: .3em; margin-top: .5em; overflow-x: auto; white-space: nowrap; font-size: .92em; padding-bottom: .15em; }
   .trail[hidden] { display: none; } .trail .sep { color: var(--vscode-descriptionForeground); }
   .crumb { display: inline-flex; gap: .35em; max-width: 20em; border: 1px solid var(--vscode-panel-border); padding: .1em .5em; cursor: pointer; color: var(--vscode-foreground); }
@@ -197,7 +198,7 @@ export class QuestPages {
     const t = e.target.closest("[data-open],[data-raw],[data-back],[data-copy],[data-node],[data-crumb],[data-clear]");
     if (!t) return;
     if (t.dataset.open) vscode.postMessage({ open: t.dataset.open });
-    else if (t.dataset.raw) vscode.postMessage({ raw: t.dataset.raw });
+    else if (t.dataset.raw) vscode.postMessage({ raw: t.dataset.raw, node: t.dataset.rawNode });
     else if (t.dataset.back) vscode.postMessage({ back: true });
     else if (t.dataset.copy) vscode.postMessage({ copy: t.dataset.copy });
     else if (t.dataset.clear) { trail = []; here = -1; drawTrail(); }
@@ -223,10 +224,23 @@ function link(gamePath: string, label?: string): string {
   return `<a data-open="${esc(gamePath)}" title="${esc(gamePath)}">${esc(label ?? gamePath.slice(gamePath.lastIndexOf("\\") + 1))}</a>`;
 }
 
-/** Opens a game file in REDcode's CR2W editor, read-only; a file on disk (a project's) opens as itself. */
-export async function openRaw(gamePath: string): Promise<void> {
-  if (!vscode.extensions.getExtension("edgemodders.redcode-cyberpunk")) {
+/** A step's own Raw: the file opened at that node. */
+function rawLink(gamePath: string, node: string): string {
+  return `<a class="raw" data-raw="${esc(gamePath)}" data-raw-node="${esc(node)}" title="Open this node in REDcode's CR2W editor (${esc(node)})">raw</a>`;
+}
+
+/** Opens a game file in REDcode's CR2W editor, read-only; a file on disk (a project's) opens as itself. With
+ *  `node` (a path in the file's JSON, such as graph.Data.nodes.12) the tree opens at that node, through
+ *  REDcode's openFile (REDcode 0.10.4, EDGEquest #2); an older REDcode opens the file at its root. */
+export async function openRaw(gamePath: string, node?: string): Promise<void> {
+  const ext = vscode.extensions.getExtension<{ openFile?: (target: string, node?: string) => Promise<unknown> }>("edgemodders.redcode-cyberpunk");
+  if (!ext) {
     void vscode.window.showInformationMessage("Raw files open in REDcode's CR2W editor. Install REDcode (edgemodders.redcode-cyberpunk) to see the raw nodes.");
+    return;
+  }
+  const api = ext.isActive ? ext.exports : await ext.activate().then((a) => a, () => undefined);
+  if (typeof api?.openFile === "function") {
+    await api.openFile(gamePath, node);
     return;
   }
   const uri = /^[a-z]:[\\/]/i.test(gamePath) ? vscode.Uri.file(gamePath) : vscode.Uri.from({ scheme: "redcode-game", path: "/" + gamePath.replace(/\\/g, "/") });
