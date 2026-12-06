@@ -426,4 +426,6 @@
   }
 
   post({ type: "ready" });
+  // Asks again until the story comes: the first ask can go unanswered while the extension is busy, such as building the game's index.
+  const asking = setInterval(() => { if (model) clearInterval(asking); else post({ type: "ready" }); }, 3000);
 })();
