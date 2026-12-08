@@ -24,6 +24,7 @@ What changed in EDGEquest, newest first. Add a line under **Unreleased** in the 
 **Fixed**
 
 - The Storyboard could stay on "Reading the story…" when it was opened while EDGEquest was busy, such as building the game's index: it now asks for the story again until it comes.
+- The command palette listed two **EDGEquest: Refresh** commands: the project view's Refresh is now only on the view's title bar.
 
 **Other**
 

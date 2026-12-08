@@ -31,6 +31,8 @@ const storyId = (file: string, text?: string) => {
 
 /** What a project folder's watchers look for: story files, what make wrote, and EDGEwave's takes. */
 export const projectWatchGlobs = ["*.quest.yaml", ".edgequest/*.made.json", "source/raw/edgewave/voice/**/voice.json"];
+/** Where make writes a quest's files (source/archive and source/resources): watched for files coming and going. */
+export const madeWatchGlob = "source/{archive,resources}/**";
 
 export class ProjectTree implements vscode.TreeDataProvider<Node>, vscode.Disposable {
   private readonly changed = new vscode.EventEmitter<Node | undefined>();
@@ -71,9 +73,15 @@ export class ProjectTree implements vscode.TreeDataProvider<Node>, vscode.Dispos
     this.watched = key;
     for (const w of this.watchers) w.dispose();
     this.watchers = [];
-    for (const dir of projects) for (const glob of projectWatchGlobs) {
-      const w = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(dir), glob));
-      this.watchers.push(w, w.onDidCreate(() => this.later()), w.onDidChange(() => this.later()), w.onDidDelete(() => this.later()));
+    for (const dir of projects) {
+      for (const glob of projectWatchGlobs) {
+        const w = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(dir), glob));
+        this.watchers.push(w, w.onDidCreate(() => this.later()), w.onDidChange(() => this.later()), w.onDidDelete(() => this.later()));
+      }
+      // The made files themselves: one deleted or written again comes and goes from Made files (only those on
+      // disk are listed). Their contents do not change what the view shows, so changes are not followed.
+      const made = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(dir), madeWatchGlob), false, true, false);
+      this.watchers.push(made, made.onDidCreate(() => this.later()), made.onDidDelete(() => this.later()));
     }
   }
 

@@ -190,6 +190,10 @@ const cmd = (id) => pkg.contributes.commands.find((c) => c.command === id);
 check(cmd("edgequest.reveal")?.icon === "$(folder-opened)" && cmd("edgequest.reveal")?.title === "Reveal in File Explorer" && cmd("edgequest.copyPath")?.title === "Copy Path", "Reveal and Copy Path have the convention's titles and icon");
 const hidden = pkg.contributes.menus.commandPalette.filter((m) => m.when === "false").map((m) => m.command);
 check(["edgequest.reveal", "edgequest.copyPath", "edgequest.openMadeFile"].every((c) => hidden.includes(c)), "row-only commands are kept out of the command palette");
+const shown = pkg.contributes.commands.filter((c) => !hidden.includes(c.command)).map((c) => `${c.category}: ${c.title}`);
+check(shown.length === new Set(shown).size, "no two commands in the palette have the same name", shown.filter((t, i) => shown.indexOf(t) !== i).join(", "));
+const tree = fs.readFileSync(path.join(here, "..", "src", "projectTree.ts"), "utf8");
+check(/madeWatchGlob = "source\/\{archive,resources\}\/\*\*"/.test(tree) && /madeWatchGlob\), false, true, false\)/.test(tree), "the view watches where made files go for files coming and going, not their changes");
 
 console.log(failures ? `${failures} failed` : "all passed");
 process.exit(failures ? 1 : 0);

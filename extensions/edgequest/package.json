@@ -231,6 +231,10 @@
           "when": "false"
         },
         {
+          "command": "edgequest.refreshProjects",
+          "when": "false"
+        },
+        {
           "command": "edgequest.reveal",
           "when": "false"
         },
