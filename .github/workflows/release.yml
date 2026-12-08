@@ -141,6 +141,13 @@ jobs:
       - name: Typecheck
         run: npm run typecheck --workspace "${DIR}"
 
+      # The checks that need neither the game nor REDbridge (npm run smoke has the rest, on the dev PC). The MCP
+      # server bundles the extension's core, so both kinds run them.
+      - name: Unit tests
+        run: |
+          npm run build --workspace extensions/edgequest
+          npm run unit --workspace extensions/edgequest
+
       - name: Package the extension
         id: package
         if: env.KIND == 'extension'
