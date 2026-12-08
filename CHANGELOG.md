@@ -17,6 +17,8 @@ What changed in EDGEquest, newest first. Add a line under **Unreleased** in the 
 
 - Check Quest Mod, and making a quest, warn about any file in the mod that replaces one of the game's own, such as a garment mesh, a sound bank or a voice line, not only quest files: everyone with the mod gets that copy, wherever the game uses it. Without REDbridge, files at a `base\` or `ep1\` path get the warning as probable.
 
+- The **Project Quests** view is now **Project**, as in the other EDGE tools: the open project's quests, each with its beats, its checklist and, new, its **Made files** (a click opens one as Made Files does). Quest and made-file rows have **Reveal in File Explorer** and **Copy Path**. The view follows REDcode's project even when REDcode starts after EDGEquest or the project is outside the open folders, and with nothing in the project it says where it looks.
+
 - Storyboard: a scene's **Voice all N lines** button is now **Open Voice Lines**, since it only opens EDGEwave's Voice Lines tab with the scene's lines; nothing is generated until you press Generate there.
 
 **Fixed**

@@ -14,6 +14,7 @@ export * from "./graph";
 export * from "./questIndex";
 export * from "./render";
 export * from "./scene";
+export * from "./project";
 export * from "./story";
 export * from "./write/layout";
 export * from "./write/make";

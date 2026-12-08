@@ -218,7 +218,7 @@ function localFile(p: string): string | undefined {
   return undefined;
 }
 
-/** The story file a command is about: the one given (a file, or a Project Quests item), or the active
+/** The story file a command is about: the one given (a file, or a Project view item), or the active
  *  editor's or Storyboard's. */
 function storyTarget(given?: vscode.Uri | { file?: string }): vscode.Uri | undefined {
   const uri = given instanceof vscode.Uri ? given : given?.file ? vscode.Uri.file(given.file) : undefined;
@@ -254,15 +254,26 @@ export function activate(context: vscode.ExtensionContext): void {
   });
   const maker = new QuestMaker({ bridge: bridgeNow, index: () => index, log });
   const projects = new ProjectTree(() => redcode()?.project?.()?.dir);
-  const projectView = vscode.window.createTreeView("edgequest.projectQuests", { treeDataProvider: projects });
-  let refreshing: NodeJS.Timeout | undefined;
-  const refreshProjects = () => { clearTimeout(refreshing); refreshing = setTimeout(() => projects.refresh(), 300); };
-  // Story files, what make wrote and EDGEwave's takes all change what the view shows.
-  const watchers = ["**/*.quest.yaml", "**/.edgequest/*.made.json", "**/source/raw/edgewave/voice/**/voice.json"].map((g) => vscode.workspace.createFileSystemWatcher(g));
-  for (const w of watchers) context.subscriptions.push(w, w.onDidCreate(refreshProjects), w.onDidChange(refreshProjects), w.onDidDelete(refreshProjects));
+  const projectView = vscode.window.createTreeView("edgequest.project", { treeDataProvider: projects });
+  const refreshProjects = () => projects.later();
+  // REDcode finds its project while it activates: read it once after activate(), then follow its changes.
+  // Without REDcode (or when it could not start) the view shows workspace folders that are projects.
   const rc = vscode.extensions.getExtension<REDcodeApi>("edgemodders.redcode-cyberpunk");
-  if (rc?.isActive) rc.exports.onDidChangeProject?.(refreshProjects, undefined, context.subscriptions);
+  if (rc) void Promise.resolve(rc.isActive ? rc.exports : rc.activate()).then((api) => {
+    if (api?.apiVersion !== 1) return;
+    if (typeof api.onDidChangeProject === "function") context.subscriptions.push(api.onDidChangeProject(refreshProjects));
+    projects.refresh();
+  }, () => undefined);
   projects.refresh();
+  /** A made file opens as Made Files opens it: a phase or scene in plain words, the rest as text or raw. */
+  const openMade = (file: string, story: string) => {
+    madeRoots.add(path.dirname(story));
+    if (!fs.existsSync(file)) return void vscode.window.showWarningMessage(`${path.basename(file)} is no longer in the project: make the quest again to write it.`);
+    if (/\.(questphase|quest|scene)$/i.test(file)) return void pages.open(file);
+    if (/\.(xl|yaml)$/i.test(file)) return void vscode.window.showTextDocument(vscode.Uri.file(file));
+    void openRaw(file);
+  };
+  const rowFile = (n?: { file?: string } | vscode.Uri) => (n instanceof vscode.Uri ? n.fsPath : n?.file);
   context.subscriptions.push(
     output,
     view,
@@ -277,6 +288,16 @@ export function activate(context: vscode.ExtensionContext): void {
     projectView,
     vscode.commands.registerCommand("edgequest.newQuest", () => newQuest(projects, () => settings("edgequest.author"))),
     vscode.commands.registerCommand("edgequest.refreshProjects", () => projects.refresh()),
+    projects,
+    vscode.commands.registerCommand("edgequest.openMadeFile", (n?: { file?: string; story?: string }) => n?.file && n.story && openMade(n.file, n.story)),
+    vscode.commands.registerCommand("edgequest.reveal", (n?: { file?: string } | vscode.Uri) => {
+      const file = rowFile(n);
+      if (file) void vscode.commands.executeCommand("revealFileInOS", vscode.Uri.file(file));
+    }),
+    vscode.commands.registerCommand("edgequest.copyPath", async (n?: { file?: string } | vscode.Uri) => {
+      const file = rowFile(n);
+      if (file) await vscode.env.clipboard.writeText(file);
+    }),
     vscode.workspace.onDidChangeWorkspaceFolders(refreshProjects),
     vscode.window.registerCustomEditorProvider(StoryboardEditor.viewType, new StoryboardEditor(context, log), { webviewOptions: { retainContextWhenHidden: true } }),
     vscode.workspace.onDidSaveTextDocument((doc) => {
@@ -297,12 +318,9 @@ export function activate(context: vscode.ExtensionContext): void {
       const id = readStory(fs.readFileSync(file, "utf8")).story?.id ?? path.basename(file).replace(/\.quest\.yaml$/i, "");
       const files = madeFiles(file, id);
       if (!files.length) return void vscode.window.showInformationMessage(`${path.basename(file)} has not been made yet: save it, or run Make Quest.`);
-      madeRoots.add(path.dirname(file));
       const pick = await vscode.window.showQuickPick(files.map((f) => ({ label: path.basename(f), description: path.relative(path.dirname(file), path.dirname(f)), file: f })), { title: `Made from ${path.basename(file)}`, placeHolder: "A phase or scene opens in plain words; the rest open as they are" });
       if (!pick) return;
-      if (/\.(questphase|quest|scene)$/i.test(pick.file)) return void pages.open(pick.file);
-      if (/\.(xl|yaml)$/i.test(pick.file)) return void vscode.window.showTextDocument(vscode.Uri.file(pick.file));
-      void openRaw(pick.file);
+      openMade(pick.file, file);
     }),
     vscode.commands.registerCommand("edgequest.openStoryboard", (uri?: vscode.Uri) => {
       const target = uri ?? vscode.window.activeTextEditor?.document.uri;

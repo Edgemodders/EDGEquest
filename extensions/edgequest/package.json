@@ -48,7 +48,7 @@
     "onCommand:edgequest.openStoryboard",
     "onCommand:edgequest.make",
     "onCommand:edgequest.madeFiles",
-    "onView:edgequest.projectQuests",
+    "onView:edgequest.project",
     "onCommand:edgequest.newQuest",
     "onCommand:edgequest.refreshProjects"
   ],
@@ -65,8 +65,8 @@
     "views": {
       "edgequest": [
         {
-          "id": "edgequest.projectQuests",
-          "name": "Project Quests"
+          "id": "edgequest.project",
+          "name": "Project"
         },
         {
           "id": "edgequest.gameQuests",
@@ -96,13 +96,13 @@
         "when": "edgequest.state == error"
       },
       {
-        "view": "edgequest.projectQuests",
+        "view": "edgequest.project",
         "contents": "No WolvenKit project is open. Open one in REDcode, or open a folder holding a .cpmodproj.\n[New Quest](command:edgequest.newQuest)",
         "when": "edgequest.projectState == noProject"
       },
       {
-        "view": "edgequest.projectQuests",
-        "contents": "This project has no quests yet. A quest is a story file you write in words; EDGEquest makes the game files from it.\n[New Quest](command:edgequest.newQuest)",
+        "view": "edgequest.project",
+        "contents": "This project has no quests yet. A quest is a story file you write in words; EDGEquest makes the game files from it.\nEDGEquest looks for story files (names ending in .quest.yaml) at the project's top, beside its .cpmodproj, and lists the files made from each under it (from the project's .edgequest folder).\n[New Quest](command:edgequest.newQuest)",
         "when": "edgequest.projectState == empty"
       }
     ],
@@ -173,6 +173,23 @@
         "title": "Refresh",
         "category": "EDGEquest",
         "icon": "$(refresh)"
+      },
+      {
+        "command": "edgequest.reveal",
+        "title": "Reveal in File Explorer",
+        "category": "EDGEquest",
+        "icon": "$(folder-opened)"
+      },
+      {
+        "command": "edgequest.copyPath",
+        "title": "Copy Path",
+        "category": "EDGEquest",
+        "icon": "$(copy)"
+      },
+      {
+        "command": "edgequest.openMadeFile",
+        "title": "Open Made File",
+        "category": "EDGEquest"
       }
     ],
     "menus": {
@@ -199,18 +216,30 @@
         },
         {
           "command": "edgequest.newQuest",
-          "when": "view == edgequest.projectQuests",
+          "when": "view == edgequest.project",
           "group": "navigation@1"
         },
         {
           "command": "edgequest.refreshProjects",
-          "when": "view == edgequest.projectQuests",
+          "when": "view == edgequest.project",
           "group": "navigation@2"
         }
       ],
       "commandPalette": [
         {
           "command": "edgequest.open",
+          "when": "false"
+        },
+        {
+          "command": "edgequest.reveal",
+          "when": "false"
+        },
+        {
+          "command": "edgequest.copyPath",
+          "when": "false"
+        },
+        {
+          "command": "edgequest.openMadeFile",
           "when": "false"
         },
         {
@@ -248,18 +277,33 @@
       "view/item/context": [
         {
           "command": "edgequest.make",
-          "when": "view == edgequest.projectQuests && viewItem == story",
+          "when": "view == edgequest.project && viewItem == story",
           "group": "inline"
         },
         {
           "command": "edgequest.make",
-          "when": "view == edgequest.projectQuests && viewItem == story",
+          "when": "view == edgequest.project && viewItem == story",
           "group": "edgequest@1"
         },
         {
           "command": "edgequest.madeFiles",
-          "when": "view == edgequest.projectQuests && viewItem == story",
+          "when": "view == edgequest.project && viewItem == story",
           "group": "edgequest@2"
+        },
+        {
+          "command": "edgequest.reveal",
+          "when": "view == edgequest.project && viewItem == madeFile",
+          "group": "inline"
+        },
+        {
+          "command": "edgequest.reveal",
+          "when": "view == edgequest.project && viewItem =~ /^(story|madeFile)$/",
+          "group": "file@1"
+        },
+        {
+          "command": "edgequest.copyPath",
+          "when": "view == edgequest.project && viewItem =~ /^(story|madeFile)$/",
+          "group": "file@2"
         }
       ]
     },
@@ -311,7 +355,8 @@
     "build": "node esbuild.mjs",
     "watch": "node esbuild.mjs --watch",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "unit": "node scripts/unit.mjs"
   },
   "dependencies": {
     "vscode-jsonrpc": "^9.0.3",

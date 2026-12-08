@@ -5,7 +5,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
-import { isProject, makeQuest, type BridgeClient, type MakeResult, type QuestIndex } from "./core";
+import { isProject, madeFilesOf, makeQuest, type BridgeClient, type MakeResult, type QuestIndex } from "./core";
 
 export interface MakerHost {
   bridge(): Promise<BridgeClient>;
@@ -16,14 +16,7 @@ export interface MakerHost {
 export const isStoryFile = (uri: vscode.Uri) => uri.scheme === "file" && uri.fsPath.toLowerCase().endsWith(".quest.yaml");
 
 /** The made files of a story, from the list make keeps in the project (.edgequest/<id>.made.json). */
-export function madeFiles(storyFile: string, id: string): string[] {
-  try {
-    const m = JSON.parse(fs.readFileSync(path.join(path.dirname(storyFile), ".edgequest", `${id}.made.json`), "utf8")) as { files: Record<string, string> };
-    return Object.keys(m.files).map((rel) => path.join(path.dirname(storyFile), rel));
-  } catch {
-    return [];
-  }
-}
+export const madeFiles = madeFilesOf;
 
 /** What the status bar item says about a story file: its last make. */
 interface Shown {

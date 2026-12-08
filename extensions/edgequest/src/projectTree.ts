@@ -1,12 +1,13 @@
-// The Project Quests view: the quests in the open WolvenKit projects, each with its beats and its checklist,
-// and New Quest. A project is REDcode's open project or a workspace folder holding a .cpmodproj; its story
-// files are the *.quest.yaml at its top, beside the .cpmodproj, where make looks for them.
+// The Project view: what the open WolvenKit projects hold for EDGEquest. Each quest (a story file, the
+// *.quest.yaml at the project's top beside the .cpmodproj, where make looks for them) with its beats, its
+// checklist and the files made from it; and New Quest. A project is REDcode's open project or a workspace
+// folder holding a .cpmodproj. The view redraws on its own watchers of each project's folder.
 
-import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import * as vscode from "vscode";
-import { isProject, readStory, storyboard, storyChecklist, storyTemplate, beatNameFor, type ChecklistItem } from "./core";
+import * as fs from "fs";
+import { isProject, madeFilesOf, readStory, storyboard, storyChecklist, storyFilesIn, storyTemplate, beatNameFor, type ChecklistItem } from "./core";
 
 type Node =
   | { kind: "project"; dir: string }
@@ -15,19 +16,28 @@ type Node =
   | { kind: "beat"; file: string; name: string; objective: string; ending?: string; unreached?: boolean }
   | { kind: "checklist"; file: string; items: ChecklistItem[] }
   | { kind: "item"; file: string; item: ChecklistItem }
+  | { kind: "made"; file: string; files: string[] }
+  | { kind: "madeFile"; file: string; story: string }
   | { kind: "problems"; file: string; count: number };
 
-const storiesIn = (dir: string): string[] => {
+const storiesIn = storyFilesIn;
+const storyId = (file: string, text?: string) => {
   try {
-    return fs.readdirSync(dir).filter((n) => n.toLowerCase().endsWith(".quest.yaml")).sort().map((n) => path.join(dir, n));
+    return readStory(text ?? fs.readFileSync(file, "utf8")).story?.id ?? path.basename(file).replace(/\.quest\.yaml$/i, "");
   } catch {
-    return [];
+    return path.basename(file).replace(/\.quest\.yaml$/i, "");
   }
 };
 
-export class ProjectTree implements vscode.TreeDataProvider<Node> {
+/** What a project folder's watchers look for: story files, what make wrote, and EDGEwave's takes. */
+export const projectWatchGlobs = ["*.quest.yaml", ".edgequest/*.made.json", "source/raw/edgewave/voice/**/voice.json"];
+
+export class ProjectTree implements vscode.TreeDataProvider<Node>, vscode.Disposable {
   private readonly changed = new vscode.EventEmitter<Node | undefined>();
   readonly onDidChangeTreeData = this.changed.event;
+  private watched = "";
+  private watchers: vscode.Disposable[] = [];
+  private timer: NodeJS.Timeout | undefined;
 
   constructor(private readonly redcodeProject: () => string | undefined) {}
 
@@ -40,10 +50,37 @@ export class ProjectTree implements vscode.TreeDataProvider<Node> {
     return out;
   }
 
+  /** Redraws soon: many files change at once when a quest is made. */
+  later(): void {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.refresh(), 300);
+  }
+
   refresh(): void {
     const projects = this.projects();
+    this.watch(projects);
     void vscode.commands.executeCommand("setContext", "edgequest.projectState", !projects.length ? "noProject" : projects.some((p) => storiesIn(p).length) ? "ready" : "empty");
     this.changed.fire(undefined);
+  }
+
+  /** Watches each shown project's folder, made again when the projects change (REDcode's project may be
+   *  outside the workspace, where workspace-wide watchers see nothing). */
+  private watch(projects: string[]): void {
+    const key = projects.map((p) => p.toLowerCase()).join("|");
+    if (key === this.watched) return;
+    this.watched = key;
+    for (const w of this.watchers) w.dispose();
+    this.watchers = [];
+    for (const dir of projects) for (const glob of projectWatchGlobs) {
+      const w = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(dir), glob));
+      this.watchers.push(w, w.onDidCreate(() => this.later()), w.onDidChange(() => this.later()), w.onDidDelete(() => this.later()));
+    }
+  }
+
+  dispose(): void {
+    clearTimeout(this.timer);
+    for (const w of this.watchers) w.dispose();
+    this.changed.dispose();
   }
 
   getChildren(node?: Node): Node[] {
@@ -61,8 +98,11 @@ export class ProjectTree implements vscode.TreeDataProvider<Node> {
       if (!read.story) out.push({ kind: "problems", file: node.file, count: read.problems.length });
       else out.push({ kind: "beats", file: node.file });
       if (list.length) out.push({ kind: "checklist", file: node.file, items: list });
+      const made = madeFilesOf(node.file, storyId(node.file, text));
+      if (made.length) out.push({ kind: "made", file: node.file, files: made });
       return out;
     }
+    if (node.kind === "made") return node.files.map((file) => ({ kind: "madeFile", file, story: node.file }));
     if (node.kind === "beats") {
       const story = readStory(fs.readFileSync(node.file, "utf8")).story;
       if (!story) return [];
@@ -125,6 +165,22 @@ export class ProjectTree implements vscode.TreeDataProvider<Node> {
         t.tooltip = `${node.item.do}${node.item.tool ? `\nCan be done with ${node.item.tool}.` : ""}${node.item.done ? "\nDone." : ""}`;
         t.iconPath = new vscode.ThemeIcon(node.item.done ? "pass-filled" : "circle-large-outline");
         t.command = open(node.file);
+        return t;
+      }
+      case "made": {
+        const t = new vscode.TreeItem("Made files", vscode.TreeItemCollapsibleState.Collapsed);
+        t.description = String(node.files.length);
+        t.tooltip = "The game files making this quest wrote into the project. A phase or scene opens in plain words.";
+        t.iconPath = new vscode.ThemeIcon("files");
+        return t;
+      }
+      case "madeFile": {
+        const t = new vscode.TreeItem(path.basename(node.file), vscode.TreeItemCollapsibleState.None);
+        t.description = path.relative(path.dirname(node.story), path.dirname(node.file));
+        t.tooltip = node.file;
+        t.resourceUri = vscode.Uri.file(node.file);
+        t.contextValue = "madeFile";
+        t.command = { command: "edgequest.openMadeFile", title: "Open", arguments: [node] };
         return t;
       }
       case "problems": {
