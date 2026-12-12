@@ -60,6 +60,8 @@ A line:
 
 A line plays its voice, subtitle and lips only when its string id is **registered**: a subtitle entry and a voice-over map entry, in the game or in the mod. The game's own lines are registered already. A quest made with EDGEquest registers its own voiced lines.
 
+The game reads the subtitle and voice-over maps once, at its start. A string id registered while the game runs (a new subtitle and voice-over entry swapped in) is not read, even after a save load: the line shows only the speaker's name until the game restarts. A new voice file swapped in under an id that is already registered plays at once. So register a mod's lines before the game starts (REDnode's TR1, 2026-12-12).
+
 ### The phase
 
 Each slot does this, over and over: it waits for its fact to reach 1 and sets the fact back to 0. Then it plays the scene around V, and when the scene ends it sets `<fact>_done` to 1. REDnode's `scenes.play(fact, { people })` (REDnode 0.92.3) sets the fact and waits for `<fact>_done`.

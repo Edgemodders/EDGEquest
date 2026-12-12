@@ -224,8 +224,10 @@ Asked for by REDnode on 2026-12-12 ([EDGEquest #12](https://github.com/Edgemodde
 | Written with a warning | A line whose string id has no subtitle entry (it plays only the speaker's name); a speaker with no facial idle (the face sat in its rest pose, mouth open); an actor with no cinematic sets (scenes with none crashed at their end in REDnode's early runs; for a person found by tag, unverified) |
 | Never written | A scene's own spawn (`spawnDespawn`), V at actor 0, a body idle |
 | Not in this build | Speaking scenes in story files; lines from two game scenes for one speaker (one lip sync set per actor; REDnode's S3, open); packing (the caller packs, as EDGEdirector plans); a check that a made line's voice-over map entry exists (`loc.lines` reads the game's maps only) |
-| Defaults to verify in the game | The first line at 1000 ms (REDnode's spike, with a scene that spawned its own person, started at 5000 ms; with a person found by tag the actor is there from the start, unverified) |
-| Test | In-game test 13 (docs/testing.md), run by REDnode's session with the owner, as REDnode's `scenes.play` test |
+| Defaults | The first line at 1000 ms: **verified** by test 13 with a person found by tag (REDnode's spike, with a scene that spawned its own person, started at 5000 ms). `holdMs` 3000 verified; shorter holds unverified |
+| Registration | The game reads the subtitle and voice-over maps at its start: a string id registered mid-game is not read, even after a save load, until the game restarts. A new voice file under an id already registered plays at once (REDnode's TR1, 2026-12-12). So a caller registers its lines before the game starts |
+| A made clip on another rig | A lip clip REDcode made on Jackie's (a man's) head rig moved Angie's lips, with the same line and timing (REDnode, 2026-12-12) |
+| Test | **In-game test 13 passed 2026-12-12** (docs/testing.md), run by REDnode's session with the owner on game 2.51, as REDnode's `scenes.play` test |
 
 ## Happenings
 
