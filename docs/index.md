@@ -8,6 +8,7 @@ EDGEquest is the EDGE quest maker for Cyberpunk 2077, a VS Code extension with a
 | [The story file](story.html) | Everything a story file holds: places, beats and steps, scenes, lines and choices (yellow, lifepath, checks, payments), facts, music and sound, the checklist, and what saving makes |
 | [Design](design.html) | The mission, the decisions, what quest data is made of, what EDGEquest owns and what the other EDGE tools do, its shape, the MCP server, the phases, open questions. Draft 0.2, agreed 2026-10-21 |
 | [Quest formats](design/formats.html) | The game's quest files, how one id ties a spoken line together, how a mod adds a quest through ArchiveXL, what must agree across files, two quest mods studied, how the game stages its city scenes |
+| [API](api.html) | For other extensions and assistants: `EDGEquestApi` 1 and its MCP twins. `writeSpeakingFiles` writes speaking scenes for people REDnode spawned (#12) |
 | [Tests](testing.html) | Every test run on the dev PC, with its result |
 | [Dev setup](dev-setup.html) | What a PC needs to work on EDGEquest, and how to build, test and package it |
 | [Changelog](https://github.com/Edgemodders/EDGEquest/blob/main/CHANGELOG.md) | What changed, newest first; the release notes come from it |

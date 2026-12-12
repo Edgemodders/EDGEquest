@@ -18,7 +18,7 @@ import {
   BridgeClient, buildIndex, checklistMarkdown, checkMarkdown, checkQuestMod, modFromArchive, modFromFolder, defaultCacheDir, findQuests, isGameFolder, isIndexCurrent, loadIndex, nonEmpty, questMarkdown, questOf, readQuestFile, readScene, resolveBridge, resolveGame,
   assignVoiceIds, edgewaveLines, hasPrompt, readStory, readVoiceRecord, sceneMarkdown, storyChecklist, storyLines, storyboard, storyboardMarkdown, takeStatus, usedBy,
   voiceArchiveDir, voiceFile, vscodeUserSettings, addBeat, beatNameFor, convertToBeats, deleteBeat, isProject, makeQuest, optionPath, renameObjective, setChoiceGo, setOption, setLineVoice, setPath, setThen,
-  setTodoDone, storyTemplate, insertItem, moveItem, removeItem, addScene, type QuestIndex, type SettingsReader,
+  setTodoDone, storyTemplate, insertItem, moveItem, removeItem, addScene, writeSpeakingFiles, type QuestIndex, type SettingsReader,
 } from "../../../extensions/edgequest/src/core";
 
 declare const __VERSION__: string;
@@ -473,6 +473,64 @@ server.registerTool(
   async ({ story: file }) => {
     try {
       return text(`${await makeStory(file)}\n\n${storySummary(file)}`);
+    } catch (e) {
+      return failure(e);
+    }
+  },
+);
+
+const SpeakingActorSchema = z.object({
+  name: z.string().describe("The actor's name in the scene; lines name their speaker by it. Not V."),
+  tag: z.string().describe("The entity tag the scene finds them by: REDnode's world.spawn({ tags }) gives it."),
+  from: z.object({ scene: z.string(), actor: z.string().optional() }).optional()
+    .describe("A game scene where this character speaks, and their actor's name there (default: name): their record, voice tag, lip sync set, cinematic sets and facial idle are copied from it."),
+  record: z.string().optional().describe("Their character record (TweakDB), in place of from's."),
+  voiceTag: z.string().optional().describe("Their voice tag id (decimal), in place of from's."),
+  lipsync: z.string().optional().describe("Their lip sync set (.anims game path), in place of from's: a made set from REDcode."),
+});
+const SpeakingLineSchema = z.object({
+  speaker: z.string().describe("An actor's name, or V."),
+  stringId: z.string().describe("The line's string id, decimal or 0x hex. It must be registered (a subtitle entry and a voice-over map entry, in the game or the mod) for voice, text and lips."),
+  at: z.number().optional().describe("Start in ms; default 1000 for the first line, then right after the one before."),
+  ms: z.number().optional().describe("Length in ms; default the voice's length in the game's voice-over maps (needed for a line only the mod has)."),
+  text: z.string().optional().describe("Its words, kept in the scene's text store; default read from the subtitle files."),
+  to: z.string().optional().describe("Who it is spoken to: an actor's name or V."),
+});
+
+server.registerTool(
+  "quest_write_scene",
+  {
+    description:
+      "Writes speaking scenes for people REDnode spawned (EDGEquest #12): each person is found by an entity tag and speaks lines by their string id, with voice, subtitle and lips. Optionally also writes a phase of slots " +
+      "(per scene: wait for its fact, set it back to 0, play the scene around V, set <fact>_done to 1 when it ends, wait again; what REDnode's scenes.play waits for) and the .archive.xl that adds it under the game's root quest. " +
+      "Files go under outDir at their game paths; pack them afterwards (REDcode's Pack, or the calling tool). The scene keeps the rules that stop the game crashing: its own actors numbered from 0 and V after them, every speaker in the scene, " +
+      "no spawns of its own, no body idle (a workspot keeps the body), each speaker's lip sync set listed. Nothing is written when a rule is broken; the answer names it. The same as EDGEquest's extension API writeSpeakingFiles.",
+    inputSchema: {
+      outDir: z.string().describe("The archive folder to write under: a WolvenKit project's source\\archive, or a folder you pack."),
+      scenes: z.array(z.object({
+        path: z.string().describe("The scene's game path: mod\\<yours>\\<name>.scene."),
+        actors: z.array(SpeakingActorSchema),
+        lines: z.array(SpeakingLineSchema),
+        holdMs: z.number().optional().describe("How long the scene lasts after its last line, ms (default 3000)."),
+      })).optional(),
+      phase: z.object({
+        path: z.string().describe("The phase's game path: mod\\<yours>\\<name>.questphase."),
+        slots: z.array(z.object({ scene: z.string(), fact: z.string() })),
+      }).optional(),
+      xl: z.string().optional().describe("Full path of the .archive.xl to write for the phase (beside the packed archive)."),
+      projectDir: z.string().optional().describe("A WolvenKit project whose subtitle entries count as registered, beside the game's."),
+      language: z.string().optional().describe("Language for subtitles and voice lengths (en-us)."),
+    },
+  },
+  async (req) => {
+    try {
+      const r = await writeSpeakingFiles(await getBridge(), req);
+      const parts = [
+        r.errors.length ? `Nothing written. ${r.errors.length} error(s):\n${r.errors.map((e) => `- ${e}`).join("\n")}` : `${r.files.length} file(s) written:\n${r.files.map((f) => `- ${f}`).join("\n")}`,
+        r.lines.length ? `Lines:\n${r.lines.map((l) => `- ${l.scene}: ${l.speaker} at ${l.at} ms for ${l.ms} ms, ${l.stringId}${l.registered ? "" : " (not registered)"}: "${l.text}"`).join("\n")}` : "",
+        r.warnings.length ? `Warnings:\n${r.warnings.map((w) => `- ${w}`).join("\n")}` : "",
+      ];
+      return text(parts.filter(Boolean).join("\n\n"));
     } catch (e) {
       return failure(e);
     }

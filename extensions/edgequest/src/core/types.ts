@@ -265,6 +265,20 @@ export interface LocSearch {
   items: LocEntry[];
 }
 
+/** A spoken line by its string id (bridge 0.11.0 loc.lines): its subtitle texts, file and row (null when
+ *  no subtitle file has the id), its voice-over files and lengths in seconds from the game's voice-over maps. */
+export interface LineDetail {
+  stringId: string;
+  female: string | null;
+  male: string | null;
+  source: string | null;
+  file: string | null;
+  index: number | null;
+  voice: { female: string | null; male: string | null } | null;
+  length: { female: number; male: number } | null;
+  otherVoices: Record<string, { female: string | null; male: string | null }> | null;
+}
+
 /** A project's onscreens file for a language, relative to the project; xl is the .xl naming it, null when found by its language folder. */
 export interface LocProjectFile {
   file: string;

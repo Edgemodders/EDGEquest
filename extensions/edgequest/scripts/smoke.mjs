@@ -215,6 +215,31 @@ try {
   } finally {
     fs.rmSync(proj, { recursive: true, force: true });
   }
+
+  // A speaking scene (#12) as REDnode's spike wrote it: Angie, found by her tag, says "There you are." with
+  // her lip sync set, cinematic sets and facial idle copied from her meeting scene; a phase of one slot.
+  const speak = fs.mkdtempSync(path.join(os.tmpdir(), "edgequest-speak-"));
+  try {
+    const r = await core.writeSpeakingFiles(bridge, {
+      outDir: speak,
+      scenes: [{ path: "mod\\edgequest\\speak\\angie.scene", actors: [{ name: "Angie", tag: "edgequest_smoke_angie", from: { scene: "ep1\\quest\\minor_quests\\mq306\\scenes\\mq306_04b_angie_meeting.scene" } }], lines: [{ speaker: "Angie", stringId: "0x2CE9C077837E0000" }] }],
+      phase: { path: "mod\\edgequest\\speak\\speak.questphase", slots: [{ scene: "mod\\edgequest\\speak\\angie.scene", fact: "edgequest_smoke_angie" }] },
+    });
+    const j = r.errors.length ? undefined : JSON.parse((await bridge.fileToJson(path.join(speak, "mod", "edgequest", "speak", "angie.scene"))).json);
+    const s = j?.Data.RootChunk;
+    const set = s?.resouresReferences.lipsyncAnimSets[s.actors[0].lipsyncAnimSet.id]?.asyncRefLipsyncAnimSet.DepotPath.$value ?? "";
+    const evs = s ? s.sceneGraph.Data.graph.map((n) => n.Data).flatMap((n) => n.events ?? []).map((e) => `${e.Data.$type}${e.Data.actorComponent ? `/${e.Data.actorComponent.$value}` : ""}`) : [];
+    const words = j ? core.readScene(j).lines.map((l) => `${l.speaker}: ${l.text}`).join() : "";
+    check(!r.errors.length && s.actors[0].actorId.id === 0 && s.playerActors[0].actorId.id === 1 && set === "base\\localization\\en-us\\lipsync\\ep1\\quest\\minor_quests\\mq306\\scenes\\mq306_04b_angie_meeting\\angelica_whelan.anims" && s.actors[0].bodyCinematicAnimSets.length > 0 &&
+      evs.join() === "scnChangeIdleAnimEvent/head,scnDialogLineEvent" && r.lines[0].ms === 1620 && /There you are/.test(words),
+      "a speaking scene: Angie found by tag says her game line, timed by its voice, with her lip sync set, cinematic sets and facial idle from her meeting scene; read back in words",
+      r.errors.join("; ") || `${set} | ${evs.join()} | ${r.lines[0]?.ms} ms | ${words} | ${r.warnings.join("; ")}`);
+    const pj = r.errors.length ? undefined : JSON.parse((await bridge.fileToJson(path.join(speak, "mod", "edgequest", "speak", "speak.questphase"))).json);
+    const facts = pj ? pj.Data.RootChunk.graph.Data.nodes.map((n) => n.Data).filter((n) => n.type?.Data?.factName).map((n) => `${n.type.Data.factName.$value ?? n.type.Data.factName}=${n.type.Data.value}`) : [];
+    check(facts.join() === "edgequest_smoke_angie=0,edgequest_smoke_angie_done=1", "its phase sets the fact back and <fact>_done when the scene ends, read back", facts.join());
+  } finally {
+    fs.rmSync(speak, { recursive: true, force: true });
+  }
 } catch (e) {
   check(false, "smoke test", e instanceof Error ? e.message : String(e));
 } finally {

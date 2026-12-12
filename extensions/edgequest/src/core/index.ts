@@ -19,4 +19,5 @@ export * from "./story";
 export * from "./write/layout";
 export * from "./write/make";
 export * from "./write/wk";
+export * from "./write/speaking";
 export type * from "./types";

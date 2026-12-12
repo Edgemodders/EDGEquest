@@ -5,7 +5,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
-import { readStory, BridgeClient, buildIndex, checkMarkdown, checkQuestMod, defaultCacheDir, modFromArchive, modFromFolder, findQuests, isGameFolder, isIndexCurrent, listGameFiles, loadIndex, resolveBridge, resolveGame, type GameChoice, type QuestIndex } from "./core";
+import { readStory, BridgeClient, buildIndex, checkMarkdown, checkQuestMod, defaultCacheDir, modFromArchive, modFromFolder, findQuests, isGameFolder, isIndexCurrent, listGameFiles, loadIndex, resolveBridge, resolveGame, writeSpeakingFiles, type GameChoice, type QuestIndex, type SpeakingRequest, type SpeakingResult } from "./core";
 import { isStoryFile, madeFiles, QuestMaker } from "./making";
 import { newQuest, ProjectTree } from "./projectTree";
 import { openRaw, QuestPages } from "./questPage";
@@ -20,6 +20,15 @@ interface REDcodeApi {
   /** The open WolvenKit project. */
   project(): { name: string; modName: string; dir: string } | undefined;
   onDidChangeProject?: vscode.Event<unknown>;
+}
+
+/** EDGEquest's API for other extensions (docs/api.md), from `activate()`. */
+export interface EDGEquestApi {
+  readonly apiVersion: 1;
+  /** Writes speaking scenes (people found by tag speaking lines by string id), a phase that plays each on
+   *  its fact and sets `<fact>_done` when it ends, and its .xl, under `outDir` (EDGEquest #12). Nothing is
+   *  written when the request has errors; the result says which. */
+  writeSpeakingFiles(request: SpeakingRequest): Promise<SpeakingResult>;
 }
 
 /** The part of EDGEdeck's API (version 1) EDGEquest uses. */
@@ -238,7 +247,7 @@ async function setGameFolder(): Promise<void> {
   void refresh();
 }
 
-export function activate(context: vscode.ExtensionContext): void {
+export function activate(context: vscode.ExtensionContext): EDGEquestApi {
   output = vscode.window.createOutputChannel("EDGEquest");
   tree = new QuestTree();
   view = vscode.window.createTreeView("edgequest.gameQuests", { treeDataProvider: tree, showCollapseAll: true });
@@ -331,6 +340,15 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
   );
   void refresh();
+  return {
+    apiVersion: 1,
+    writeSpeakingFiles: async (request) => {
+      const r = await writeSpeakingFiles(await bridgeNow(), request);
+      log(`writeSpeakingFiles: ${r.files.length} files written under ${request?.outDir}, ${r.errors.length} errors, ${r.warnings.length} warnings`);
+      for (const e of [...r.errors, ...r.warnings]) log(`  ${e}`);
+      return r;
+    },
+  };
 }
 
 export function deactivate(): void {

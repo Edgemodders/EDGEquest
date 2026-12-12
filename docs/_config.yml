@@ -30,6 +30,8 @@ nav:
     url: /design.html
   - title: Formats
     url: /design/formats.html
+  - title: API
+    url: /api.html
   - title: Tests
     url: /testing.html
   - title: Dev setup

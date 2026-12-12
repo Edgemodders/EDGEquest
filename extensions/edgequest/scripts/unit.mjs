@@ -195,5 +195,99 @@ check(shown.length === new Set(shown).size, "no two commands in the palette have
 const tree = fs.readFileSync(path.join(here, "..", "src", "projectTree.ts"), "utf8");
 check(/madeWatchGlob = "source\/\{archive,resources\}\/\*\*"/.test(tree) && /madeWatchGlob\), false, true, false\)/.test(tree), "the view watches where made files go for files coming and going, not their changes");
 
+// Speaking scenes (#12): the rules from REDnode's #69, with type defaults and the game stood in for.
+{
+  const inst = new core.Instances(async (type) => ({ $type: type }));
+  const H = (id, Data) => ({ HandleId: String(id), Data });
+  const meeting = {
+    actors: [
+      { actorName: "Aaron", actorId: { id: 0 }, lipsyncAnimSet: { id: 4294967295 }, bodyCinematicAnimSets: [] },
+      { actorName: "Angie", actorId: { id: 1 }, specCharacterRecordId: { $value: "Character.mq306_angie" }, voicetagId: { id: "2918415133783777280" }, lipsyncAnimSet: { id: 0 }, bodyCinematicAnimSets: [{ id: 1 }] },
+    ],
+    resouresReferences: {
+      lipsyncAnimSets: [{ asyncRefLipsyncAnimSet: { DepotPath: { $value: "ep1\\quest\\mq306\\scenes\\lipsync\\en\\mq306_04b_angie_meeting\\angelica_whelan.anims" } } }],
+      cinematicAnimSets: [{ asyncAnimSet: { DepotPath: { $value: "base\\a.anims" } } }, { asyncAnimSet: { DepotPath: { $value: "base\\sit.anims" } } }],
+    },
+    sceneGraph: H(0, { graph: [H(1, { events: [
+      H(2, { $type: "scnChangeIdleAnimEvent", performer: { id: 257 }, actorComponent: { $value: "body" } }),
+      H(3, { $type: "scnChangeIdleAnimEvent", performer: { id: 257 }, actorComponent: { $value: "head" }, idleAnimName: { $value: "face_idle" } }),
+    ] })] }),
+  };
+  const known = { "3236329426782126080": { stringId: "3236329426782126080", female: "There you are.", male: "There you are.", length: { female: 1.62, male: 1.62 } } };
+  const source = { language: "en-us", exists: async (p) => /^base\\localization\\en-us\\lipsync\\/.test(p), scene: async (p) => (/mq306/.test(p) ? meeting : null), lines: async (ids) => ids.map((id) => known[id] ?? { stringId: id, female: null, male: null, length: null }) };
+  const angie = { name: "Angie", tag: "rednode_s69_angie", from: { scene: "ep1\\quest\\mq306_04b_angie_meeting.scene" } };
+  const spec = { path: "mod\\me\\lines\\angie_01.scene", actors: [angie], lines: [{ speaker: "Angie", stringId: "0x2CE9C077837E0000" }] };
+
+  check(core.stringIdOf("0x2CE9C077837E0000") === "3236329426782126080" && core.stringIdOf("3236329426782126080") === "3236329426782126080" && !core.stringIdOf("abc") && !core.stringIdOf("0"),
+    "a string id is read from decimal or 0x hex");
+  check(core.lipClip("3236329426782126080", "f") === "f_2CE9C077837E0000", "a line's lip clip is f_/m_ and its id in 16 hex digits");
+  const errs = (s) => core.speakingSceneErrors(s).join(" | ");
+  check(/not one of the scene's actors/.test(errs({ ...spec, lines: [{ speaker: "Judy", stringId: "1" }] })), "a line whose speaker the scene has not got is refused");
+  check(/replace a game file/.test(errs({ ...spec, path: "base\\quest\\x.scene" })) && /folder on disk/.test(errs({ ...spec, path: "C:\\x.scene" })), "a scene at a game path or a disk path is refused");
+  check(/cannot be an actor's name/.test(errs({ ...spec, actors: [{ name: "V", tag: "x" }] })) && /must be one word/.test(errs({ ...spec, actors: [{ ...angie, tag: "two words" }] })), "an actor called V, or a tag of two words, is refused");
+  check(/no lines/.test(errs({ ...spec, lines: [] })) && /no actors/.test(errs({ ...spec, actors: [] })), "a scene with no lines or no actors is refused");
+  check(errs(spec) === "", "the spike's scene passes", errs(spec));
+
+  const w = await core.writeSpeakingScene(spec, inst, source);
+  const r = w.root;
+  check(w.errors.length === 0 && r?.$type === "scnSceneResource", "the scene is written", w.errors.join(" | "));
+  check(r.actors[0].actorId.id === 0 && r.playerActors[0].actorId.id === 1, "the scene's own actors are numbered from 0, V after them");
+  check(r.actors.every((a) => a.acquisitionPlan === "findInWorld" && a.findActorInWorldParams.actorRef.type === "Tag" && a.findActorInWorldParams.actorRef.names[0].$value === "rednode_s69_angie") && !JSON.stringify(r).includes("spawnDespawn"),
+    "each actor is found in the world by their tag; the scene spawns no one");
+  check(r.actors[0].voicetagId.id === "2918415133783777280" && r.actors[0].specCharacterRecordId.$value === "Character.mq306_angie", "the actor's record and voice tag are copied from the game scene");
+  check(r.resouresReferences.lipsyncAnimSets.length === 1 && r.resouresReferences.lipsyncAnimSets[0].asyncRefLipsyncAnimSet.DepotPath.$value === "base\\localization\\en-us\\lipsync\\ep1\\quest\\mq306\\scenes\\mq306_04b_angie_meeting\\angelica_whelan.anims" && r.actors[0].lipsyncAnimSet.id === 0,
+    "the speaker's lip sync set is listed in the scene");
+  check(r.resouresReferences.cinematicAnimSets.length === 1 && r.actors[0].bodyCinematicAnimSets[0].id === 0, "her cinematic sets are copied");
+  const section = r.sceneGraph.data.graph.map((h) => h.data).find((n) => n.$type === "scnSectionNode");
+  const events = section.events.map((h) => h.data);
+  check(events.length === 2 && events.some((e) => e.$type === "scnChangeIdleAnimEvent" && e.actorComponent?.$value === "head" && e.performer.id === 1 && e.startTime === 0) && !events.some((e) => e.actorComponent?.$value === "body"),
+    "a facial idle on the head from the start, and no body idle (the workspot keeps the body)");
+  const line = r.screenplayStore.lines[0];
+  const ev = events.find((e) => e.$type === "scnDialogLineEvent");
+  check(line.speaker.id === 0 && line.addressee.id === 1 && line.locstringId.ruid === "3236329426782126080" && line.femaleLipsyncAnimationName.$value === "f_2CE9C077837E0000",
+    "the line is hers, to V, by its string id, with its lip clip names");
+  check(ev.startTime === 1000 && ev.duration === 1920 && section.sectionDuration.stu === 1000 + 1620 + 3000 && w.lines[0].registered && w.lines[0].text === "There you are.",
+    "the line is timed by its voice, the scene holds 3 s after it, and its words come from the subtitles");
+  check(r.debugSymbols.performersDebugSymbols.map((p) => p.performerId.id).join() === "1,257", "the performers are her (1) and V (257)");
+
+  const noSet = await core.writeSpeakingScene({ ...spec, actors: [{ name: "Angie", tag: "x" }] }, inst, source);
+  check(!noSet.root && noSet.errors.some((e) => /no lip sync set/.test(e)), "a speaker with no lip sync set is refused");
+  const quiet = await core.writeSpeakingScene({ ...spec, lines: [{ speaker: "V", stringId: "42" }] }, inst, source);
+  check(!quiet.root && quiet.errors.some((e) => /give ms/.test(e)), "a line with no voice to time it by needs ms");
+  const own = await core.writeSpeakingScene({ ...spec, lines: [{ speaker: "V", stringId: "42", ms: 2000, at: 500 }] }, inst, source);
+  check(own.root && own.warnings.some((e) => /plays only the speaker's name/.test(e)) && own.root.screenplayStore.lines[0].speaker.id === 1 && own.root.screenplayStore.lines[0].addressee.id === 0,
+    "V's own unregistered line is written with a warning, spoken by V to the first actor");
+  const made = await core.writeSpeakingScene({ ...spec, actors: [{ name: "Angie", tag: "x", lipsync: "mod\\me\\judy.anims" }] }, inst, source);
+  check(made.root && made.warnings.some((e) => /facial idle/.test(e)) && made.root.resouresReferences.lipsyncAnimSets[0].asyncRefLipsyncAnimSet.DepotPath.$value === "mod\\me\\judy.anims",
+    "a made lip sync set can be given without from, with a warning for the missing facial idle");
+
+  const phase = await core.writeScenePhase([{ scene: spec.path, fact: "me_angie_01" }, { scene: "mod\\me\\lines\\b.scene", fact: "me_b" }], inst);
+  const nodes = phase.graph.data.nodes.map((h) => h.data);
+  const sets = nodes.filter((n) => n.$type === "questFactsDBManagerNodeDefinition").map((n) => `${n.type.data.factName}=${n.type.data.value}`);
+  check(sets.join() === "me_angie_01=0,me_angie_01_done=1,me_b=0,me_b_done=1", "per slot: the fact set back to 0, then <fact>_done set to 1", sets.join());
+  const sock = (n, name) => n.sockets.find((s) => s.data.name.$value === name);
+  const done = nodes.find((n) => n.type?.data?.factName === "me_angie_01_done");
+  const wait = nodes.find((n) => n.$type === "questPauseConditionNodeDefinition");
+  const scene = nodes.find((n) => n.$type === "questSceneNodeDefinition");
+  check(sock(done, "Out").data.connections[0].data.destination === sock(wait, "In") && sock(scene, "end").data.connections[0].data.destination === sock(done, "In"),
+    "after the scene ends, <fact>_done is set, then the slot waits for its fact again");
+  check(/phases:\n {4}- path: mod\\me\\lines\.questphase\n {6}parent: cyberpunk2077\.quest/.test(core.scenePhaseXl("mod/me/lines.questphase")), "the .xl adds the phase under the game's root quest");
+  check(/Two slots/.test(core.scenePhaseErrors({ path: "mod\\me\\p.questphase", slots: [{ scene: "mod\\a.scene", fact: "f" }, { scene: "mod\\b.scene", fact: "F" }] }).join()), "two slots on one fact are refused");
+
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), "edgequest-speaking-"));
+  try {
+    const written = [];
+    const bridge = { fromJson: async (file) => { written.push(file); fs.writeFileSync(file, ""); return {}; } };
+    const bad = await core.writeSpeakingFiles(bridge, { outDir: out, scenes: [spec, { ...spec, path: "mod\\me\\b.scene", lines: [{ speaker: "Judy", stringId: "1" }] }] }, inst, source);
+    check(bad.errors.length === 1 && bad.files.length === 0 && written.length === 0, "one scene that breaks a rule stops every file being written");
+    const xl = path.join(out, "packed", "me.archive.xl");
+    const ok = await core.writeSpeakingFiles(bridge, { outDir: out, scenes: [spec], phase: { path: "mod\\me\\lines.questphase", slots: [{ scene: spec.path, fact: "me_angie_01" }] }, xl }, inst, source);
+    check(ok.errors.length === 0 && fs.existsSync(path.join(out, "mod", "me", "lines", "angie_01.scene")) && fs.existsSync(path.join(out, "mod", "me", "lines.questphase")) && /lines\.questphase/.test(fs.readFileSync(xl, "utf8")),
+      "the scene and phase are written under outDir at their game paths, and the .xl where asked", ok.errors.join(" | "));
+  } finally {
+    fs.rmSync(out, { recursive: true, force: true });
+  }
+}
+
 console.log(failures ? `${failures} failed` : "all passed");
 process.exit(failures ? 1 : 0);
