@@ -225,7 +225,7 @@ check(/madeWatchGlob = "source\/\{archive,resources\}\/\*\*"/.test(tree) && /mad
   check(/not one of the scene's actors/.test(errs({ ...spec, lines: [{ speaker: "Judy", stringId: "1" }] })), "a line whose speaker the scene has not got is refused");
   check(/replace a game file/.test(errs({ ...spec, path: "base\\quest\\x.scene" })) && /folder on disk/.test(errs({ ...spec, path: "C:\\x.scene" })), "a scene at a game path or a disk path is refused");
   check(/cannot be an actor's name/.test(errs({ ...spec, actors: [{ name: "V", tag: "x" }] })) && /must be one word/.test(errs({ ...spec, actors: [{ ...angie, tag: "two words" }] })), "an actor called V, or a tag of two words, is refused");
-  check(/no lines/.test(errs({ ...spec, lines: [] })) && /no actors/.test(errs({ ...spec, actors: [] })), "a scene with no lines or no actors is refused");
+  check(/lines but no actors/.test(errs({ ...spec, actors: [] })) && errs({ ...spec, actors: [], lines: [] }) === "", "a scene with lines but no actors is refused; an empty one (a placeholder) is not");
   check(errs(spec) === "", "the spike's scene passes", errs(spec));
 
   const w = await core.writeSpeakingScene(spec, inst, source);
@@ -249,6 +249,15 @@ check(/madeWatchGlob = "source\/\{archive,resources\}\/\*\*"/.test(tree) && /mad
   check(ev.startTime === 1000 && ev.duration === 1920 && section.sectionDuration.stu === 1000 + 1620 + 3000 && w.lines[0].registered && w.lines[0].text === "There you are.",
     "the line is timed by its voice, the scene holds 3 s after it, and its words come from the subtitles");
   check(r.debugSymbols.performersDebugSymbols.map((p) => p.performerId.id).join() === "1,257", "the performers are her (1) and V (257)");
+
+  const byTag = await core.writeSpeakingScene({ ...spec, actors: [{ name: "Woman", tag: "x", voiceTag: "2918415133783777280", from: { scene: angie.from.scene } }], lines: [{ speaker: "Woman", stringId: "0x2CE9C077837E0000" }] }, inst, source);
+  const byFromTag = await core.writeSpeakingScene({ ...spec, actors: [{ name: "Woman", tag: "x", from: { scene: angie.from.scene, voiceTag: "1" } }], lines: [{ speaker: "Woman", stringId: "0x2CE9C077837E0000" }] }, inst, source);
+  check(byTag.root?.actors[0].specCharacterRecordId.$value === "Character.mq306_angie" && byTag.root.actors[0].actorName === "Woman" && byFromTag.errors.some((e) => /no actor with the voice tag 1/.test(e)),
+    "from finds the game scene's actor by voice tag when no actor name is given", byTag.errors.concat(byFromTag.errors).join(" | "));
+  const empty = await core.writeSpeakingScene({ path: "mod\\me\\slots\\unused_3.scene", actors: [], lines: [], holdMs: 500 }, inst, source);
+  const emptySection = empty.root?.sceneGraph.data.graph.map((h) => h.data).find((n) => n.$type === "scnSectionNode");
+  check(empty.root && empty.root.actors.length === 0 && empty.root.playerActors[0].actorId.id === 0 && emptySection.events.length === 0 && emptySection.sectionDuration.stu === 500 && empty.warnings.some((w) => /placeholder/.test(w)),
+    "a placeholder scene with no actors and no lines: V alone, no event, ended after holdMs, with a warning", empty.errors.join(" | "));
 
   const noSet = await core.writeSpeakingScene({ ...spec, actors: [{ name: "Angie", tag: "x" }] }, inst, source);
   check(!noSet.root && noSet.errors.some((e) => /no lip sync set/.test(e)), "a speaker with no lip sync set is refused");

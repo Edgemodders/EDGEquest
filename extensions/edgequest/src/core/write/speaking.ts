@@ -31,8 +31,9 @@ export interface SpeakingActor {
   /** The entity tag the scene finds them by. */
   tag: string;
   /** A game scene where this character speaks: their record, voice tag, lip sync set, cinematic animation
-   *  sets and facial idle are copied from its actor named `actor` (or `name`). */
-  from?: { scene: string; actor?: string };
+   *  sets and facial idle are copied from its actor named `actor`; without `actor`, its actor whose voice tag
+   *  is `voiceTag` (from.voiceTag, else the actor's own voiceTag); without either, its actor named `name`. */
+  from?: { scene: string; actor?: string; voiceTag?: string };
   /** Their character record (TweakDB), when not copied from `from`. */
   record?: string;
   /** Their voice tag id (decimal), when not copied from `from`. */
@@ -149,7 +150,8 @@ export function speakingSceneErrors(spec: SpeakingScene): string[] {
   if (p) errors.push(p);
   const actors = spec?.actors ?? [];
   const lines = spec?.lines ?? [];
-  if (!actors.length) errors.push(`${at} has no actors: a speaking scene needs someone REDnode spawned with a tag.`);
+  // A scene with no lines is a placeholder (an unused slot of a fixed phase): it may have no actors.
+  if (!actors.length && lines.length) errors.push(`${at} has lines but no actors: a speaking scene needs someone REDnode spawned with a tag.`);
   const names = new Set<string>();
   for (const a of actors) {
     const name = String(a?.name ?? "").trim();
@@ -160,8 +162,8 @@ export function speakingSceneErrors(spec: SpeakingScene): string[] {
     if (!/^[A-Za-z0-9_.-]+$/.test(String(a.tag ?? ""))) errors.push(`${at}: ${name}'s tag "${a.tag ?? ""}" must be one word (letters, digits, _ . -): the scene finds them by it.`);
     if (a.voiceTag !== undefined && !/^\d+$/.test(String(a.voiceTag))) errors.push(`${at}: ${name}'s voiceTag "${a.voiceTag}" is not a decimal id.`);
     if (a.from && !String(a.from.scene ?? "").toLowerCase().endsWith(".scene")) errors.push(`${at}: ${name}'s from.scene "${a.from.scene ?? ""}" is not a .scene path.`);
+    if (a.from?.voiceTag !== undefined && !/^\d+$/.test(String(a.from.voiceTag))) errors.push(`${at}: ${name}'s from.voiceTag "${a.from.voiceTag}" is not a decimal id.`);
   }
-  if (!lines.length) errors.push(`${at} has no lines.`);
   for (const [i, l] of lines.entries()) {
     const n = `${at}, line ${i + 1}`;
     if (!isV(l?.speaker) && !names.has(String(l?.speaker ?? "").trim().toLowerCase())) errors.push(`${n}: its speaker "${l?.speaker ?? ""}" is not one of the scene's actors or V. A line whose speaker the scene has not got crashes the game.`);
@@ -250,9 +252,12 @@ export interface CopiedActor {
   facialIdle?: Json;
 }
 
-/** Reads an actor of a game scene: their record, voice tag, lip sync set, cinematic sets and head idle. */
-export function copyActor(root: Json, name: string): CopiedActor | undefined {
-  const actor = (root?.actors ?? []).find((a: Json) => sameName(String(a.actorName ?? ""), name));
+/** Reads an actor of a game scene, found by name or by voice tag: their record, voice tag, lip sync set,
+ *  cinematic sets and head idle. */
+export function copyActor(root: Json, by: { name?: string; voiceTag?: string } | string): CopiedActor | undefined {
+  const want = typeof by === "string" ? { name: by } : by;
+  const actor = (root?.actors ?? []).find((a: Json) =>
+    want.name !== undefined ? sameName(String(a.actorName ?? ""), want.name) : String(value(a.voicetagId) ?? "") === String(want.voiceTag));
   if (!actor) return undefined;
   const refs = data(root.resouresReferences) ?? {};
   const setIndex = Number(actor.lipsyncAnimSet?.id ?? NoId);
@@ -309,8 +314,10 @@ export async function writeSpeakingScene(spec: SpeakingScene, inst: Instances, s
       const root = await source.scene(gamePath(a.from.scene));
       if (!root) errors.push(`${at}: ${a.name}'s from.scene "${a.from.scene}" is not in the game.`);
       else {
-        copied = copyActor(root, a.from.actor ?? a.name);
-        if (!copied) errors.push(`${at}: "${a.from.scene}" has no actor called "${a.from.actor ?? a.name}".`);
+        const tag = a.from.voiceTag ?? a.voiceTag;
+        const by = a.from.actor !== undefined ? { name: a.from.actor } : tag !== undefined ? { voiceTag: String(tag) } : { name: a.name };
+        copied = copyActor(root, by);
+        if (!copied) errors.push(`${at}: "${a.from.scene}" has no actor ${by.name !== undefined ? `called "${by.name}"` : `with the voice tag ${by.voiceTag}`}.`);
       }
     }
     // A copied set is the language's file, not the path the game scene lists (which has no file).
@@ -327,13 +334,14 @@ export async function writeSpeakingScene(spec: SpeakingScene, inst: Instances, s
     actors.push({ ...a, id, copied });
   }
   const V = actors.length;
+  if (!spec.lines.length) warnings.push(`${at} has no lines: it plays nothing for ${spec.holdMs ?? DefaultHold} ms and ends, a placeholder for a slot. REDnode's probe of a person found by tag with no line ended cleanly (5 s); ${actors.length ? "" : "with no actors at all, "}unverified for this scene.`);
   const actorId = (name: string) => (isV(name) ? V : actors.find((a) => sameName(a.name, name))!.id);
 
   // The lines: their length and words from the game's voice-over maps and subtitle files, unless given.
   const ids = spec.lines.map((l) => stringIdOf(l.stringId)!);
   let details: LineDetail[] = [];
   try {
-    details = await source.lines(ids);
+    if (ids.length) details = await source.lines(ids);
   } catch (e) {
     warnings.push(`${at}: the lines could not be looked up (${e instanceof Error ? e.message : String(e)}).`);
   }

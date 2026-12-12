@@ -35,8 +35,8 @@ A scene:
 |---|---|
 | `path` | Its game path: `mod\<yours>\<name>.scene`. Never under `base\` or `ep1\` |
 | `actors` | The people in it, each found in the world by a tag. They are numbered from 0, with V after them, as the game's scenes number them |
-| `lines` | What is said, in order |
-| `holdMs` | How long the scene lasts after its last line, in ms: 3000 by default. Then it ends and gives each person back to their workspot |
+| `lines` | What is said, in order. Empty for a **placeholder**, such as an unused slot of a fixed phase: it plays nothing for `holdMs` and ends, and it may have no actors (V alone). Written with a warning: unverified in the game |
+| `holdMs` | How long the scene lasts after its last line, in ms: 3000 by default. Then it ends and gives each person back to their workspot. Any value from 0 is written; 3000 is the one tested in the game (REDnode's S1) |
 
 An actor:
 
@@ -44,7 +44,7 @@ An actor:
 |---|---|
 | `name` | Their name in the scene; lines name their speaker by it. Not V, who is in every scene already |
 | `tag` | The entity tag the scene finds them by. REDnode's `world.spawn({ tags })` gives it |
-| `from` | `{ scene, actor? }`: a game scene where this character speaks, and their actor's name there (`name` by default). Their record, voice tag, lip sync set, cinematic animation sets and facial idle are copied from it. The lip sync set is the language's own file |
+| `from` | `{ scene, actor?, voiceTag? }`: a game scene where this character speaks. Their record, voice tag, lip sync set, cinematic animation sets and facial idle are copied from one of its actors: the one called `actor`; without `actor`, the one whose voice tag is `voiceTag` (given here, else the actor's own `voiceTag`); without either, the one called `name`. The lip sync set is the language's own file |
 | `record`, `voiceTag`, `lipsync` | In place of what `from` gives: a TweakDB character record, a voice tag id, an `.anims` lip sync set (a made one from REDcode, for example) |
 
 A line:

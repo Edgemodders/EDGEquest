@@ -482,8 +482,8 @@ server.registerTool(
 const SpeakingActorSchema = z.object({
   name: z.string().describe("The actor's name in the scene; lines name their speaker by it. Not V."),
   tag: z.string().describe("The entity tag the scene finds them by: REDnode's world.spawn({ tags }) gives it."),
-  from: z.object({ scene: z.string(), actor: z.string().optional() }).optional()
-    .describe("A game scene where this character speaks, and their actor's name there (default: name): their record, voice tag, lip sync set, cinematic sets and facial idle are copied from it."),
+  from: z.object({ scene: z.string(), actor: z.string().optional(), voiceTag: z.string().optional() }).optional()
+    .describe("A game scene where this character speaks: their record, voice tag, lip sync set, cinematic sets and facial idle are copied from its actor named actor; without actor, the one whose voice tag is voiceTag (here, else the actor's own voiceTag); without either, the one called name."),
   record: z.string().optional().describe("Their character record (TweakDB), in place of from's."),
   voiceTag: z.string().optional().describe("Their voice tag id (decimal), in place of from's."),
   lipsync: z.string().optional().describe("Their lip sync set (.anims game path), in place of from's: a made set from REDcode."),
@@ -510,7 +510,7 @@ server.registerTool(
       scenes: z.array(z.object({
         path: z.string().describe("The scene's game path: mod\\<yours>\\<name>.scene."),
         actors: z.array(SpeakingActorSchema),
-        lines: z.array(SpeakingLineSchema),
+        lines: z.array(SpeakingLineSchema).describe("What is said. Empty for a placeholder scene (an unused slot), which may have no actors."),
         holdMs: z.number().optional().describe("How long the scene lasts after its last line, ms (default 3000)."),
       })).optional(),
       phase: z.object({
