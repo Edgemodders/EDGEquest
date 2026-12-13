@@ -269,8 +269,25 @@ check(/madeWatchGlob = "source\/\{archive,resources\}\/\*\*"/.test(tree) && /mad
   const made = await core.writeSpeakingScene({ ...spec, actors: [{ name: "Angie", tag: "x", lipsync: "mod\\me\\judy.anims" }] }, inst, source);
   check(made.root && made.warnings.some((e) => /facial idle/.test(e)) && made.root.resouresReferences.lipsyncAnimSets[0].asyncRefLipsyncAnimSet.DepotPath.$value === "mod\\me\\judy.anims",
     "a made lip sync set can be given without from, with a warning for the missing facial idle");
+  const blind = await core.writeSpeakingScene({ ...spec, lines: [{ speaker: "Angie", stringId: "0x2CE9C077837E0000", ms: 1600 }] }, inst, { ...source, lines: async () => { throw new Error("no loc.lines"); } });
+  check(blind.root && blind.warnings.some((w) => /could not be looked up in the game \(no loc\.lines\)/.test(w)) && !blind.warnings.some((w) => /no subtitle entry/.test(w)),
+    "when the lines cannot be looked up, the warning says so and does not call a game line unregistered (EDGEweb, 2026-12-13)", blind.warnings.join(" | "));
+  const blindNoMs = await core.writeSpeakingScene(spec, inst, { ...source, lines: async () => { throw new Error("x"); } });
+  check(!blindNoMs.root && blindNoMs.errors.some((e) => /could not be looked up to time it by; give ms/.test(e)), "with no lookup and no ms, the line is refused for that reason");
 
-  const phase = await core.writeScenePhase([{ scene: spec.path, fact: "me_angie_01" }, { scene: "mod\\me\\lines\\b.scene", fact: "me_b" }], inst);
+  // REDcode's running bridge, used through SharedBridge: every wrapper goes through its request (EDGEweb's finding
+  // of 2026-12-13: REDcode's own client has no locLines).
+  const calls = [];
+  const redcodeLike = { running: true, request: async (method, params) => { calls.push([method, params]); return method === "loc.lines" ? [{ stringId: "1" }] : {}; } };
+  const shared = new core.SharedBridge(redcodeLike);
+  const got = await shared.locLines(["1"], "en-us");
+  shared.stop();
+  check(shared.running && got[0].stringId === "1" && calls[0][0] === "loc.lines" && calls[0][1].stringIds[0] === "1" && calls[0][1].language === "en-us",
+    "SharedBridge sends locLines through the other tool's request and never stops its bridge", JSON.stringify(calls));
+  redcodeLike.running = false;
+  check(!shared.running, "SharedBridge is running only while the other tool's bridge is");
+
+  const phase =await core.writeScenePhase([{ scene: spec.path, fact: "me_angie_01" }, { scene: "mod\\me\\lines\\b.scene", fact: "me_b" }], inst);
   const nodes = phase.graph.data.nodes.map((h) => h.data);
   const sets = nodes.filter((n) => n.$type === "questFactsDBManagerNodeDefinition").map((n) => `${n.type.data.factName}=${n.type.data.value}`);
   check(sets.join() === "me_angie_01=0,me_angie_01_done=1,me_b=0,me_b_done=1", "per slot: the fact set back to 0, then <fact>_done set to 1", sets.join());

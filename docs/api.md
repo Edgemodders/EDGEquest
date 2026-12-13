@@ -74,8 +74,8 @@ The `.xl` adds the phase under the game's root quest. The game merges it when a 
 |---|---|
 | `files` | The files written, as full paths. It is empty when there are errors |
 | `errors` | What stopped the files being written. Each error would crash the game or could not be made: for example, a line whose speaker is not in the scene, a speaker with no lip sync set, or a line with no voice to time it by and no `ms` |
-| `warnings` | What was written but may not play as hoped: a line that is not registered, a speaker with no facial idle, an actor with no cinematic sets |
-| `lines` | Each line as written: `scene`, `speaker`, `stringId`, `at`, `ms`, `text`, and `registered` |
+| `warnings` | What was written but may not play as hoped: a line that is not registered, a speaker with no facial idle, an actor with no cinematic sets, lines that could not be looked up in the game (then none was checked) |
+| `lines` | Each line as written: `scene`, `speaker`, `stringId`, `at`, `ms`, `text`, and `registered` (false also when the lines could not be looked up) |
 
 ### An example
 

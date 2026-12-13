@@ -1,4 +1,5 @@
-// Copied from REDcode (MIT), extensions/redcode/src/bridgeClient.ts at commit 8ba7879, unchanged below this header.
+// Copied from REDcode (MIT), extensions/redcode/src/bridgeClient.ts at commit 8ba7879. EDGEquest's changes:
+// locLines (loc.lines) added, and call() made protected for SharedBridge below.
 // EDGEquest keeps a copy until the EDGE tools share it as a package, as EDGEmat does.
 
 // A client for REDbridge that depends on Node only, so it can be used from tools and tests
@@ -101,7 +102,8 @@ export class BridgeClient extends EventEmitter<BridgeEvents> {
     });
   }
 
-  private call<T>(method: string, params?: Record<string, unknown>): Promise<T> {
+  /** Protected (EDGEquest's change) so SharedBridge can send every wrapper through REDcode's bridge. */
+  protected call<T>(method: string, params?: Record<string, unknown>): Promise<T> {
     if (!this.connection) {
       return Promise.reject(new Error("The bridge is not running."));
     }
@@ -325,5 +327,38 @@ export class BridgeClient extends EventEmitter<BridgeEvents> {
 
   resolve(hash: string): Promise<ResolveResult> {
     return this.call("hash.resolve", { hash });
+  }
+}
+
+/** What EDGEquest needs of another tool's running bridge: REDcode's BridgeClient has both (REDcodeApi.bridge()). */
+export interface BridgeRequester {
+  readonly running: boolean;
+  request<T = unknown>(method: string, params?: Record<string, unknown>): Promise<T>;
+}
+
+/**
+ * Another tool's running bridge seen as EDGEquest's client: every wrapper above goes through its
+ * `request`, so methods its own client lacks (such as locLines) still work. It never starts or stops
+ * that bridge.
+ */
+export class SharedBridge extends BridgeClient {
+  constructor(private readonly shared: BridgeRequester) {
+    super({ exe: "" });
+  }
+
+  override get running(): boolean {
+    return this.shared.running;
+  }
+
+  override start(): void {}
+
+  override stop(): void {}
+
+  override stopAndWait(): Promise<void> {
+    return Promise.resolve();
+  }
+
+  protected override call<T>(method: string, params?: Record<string, unknown>): Promise<T> {
+    return this.shared.request<T>(method, params ?? {});
   }
 }

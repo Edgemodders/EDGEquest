@@ -340,10 +340,12 @@ export async function writeSpeakingScene(spec: SpeakingScene, inst: Instances, s
   // The lines: their length and words from the game's voice-over maps and subtitle files, unless given.
   const ids = spec.lines.map((l) => stringIdOf(l.stringId)!);
   let details: LineDetail[] = [];
+  let lookedUp = true;
   try {
     if (ids.length) details = await source.lines(ids);
   } catch (e) {
-    warnings.push(`${at}: the lines could not be looked up (${e instanceof Error ? e.message : String(e)}).`);
+    lookedUp = false;
+    warnings.push(`${at}: the lines could not be looked up in the game (${e instanceof Error ? e.message : String(e)}), so none was checked or timed from its voice.`);
   }
   const made: SpeakingLineMade[] = [];
   let t = DefaultFirstLine;
@@ -352,8 +354,8 @@ export async function writeSpeakingScene(spec: SpeakingScene, inst: Instances, s
     const seconds = Math.max(d?.length?.female ?? 0, d?.length?.male ?? 0);
     const ms = l.ms ?? (seconds > 0 ? Math.round(seconds * 1000) : undefined);
     const registered = Boolean(d?.female || d?.male);
-    if (ms === undefined) { errors.push(`${at}, line ${i + 1}: ${ids[i]} has no voice in the game's voice-over maps to time it by; give ms.`); continue; }
-    if (!registered) warnings.push(`${at}, line ${i + 1}: ${ids[i]} has no subtitle entry in the game${d ? " or the project" : " (it could not be looked up)"}. Until it is registered (a subtitle entry and a voice-over map entry), it plays only the speaker's name: no voice, no text and no lips.`);
+    if (ms === undefined) { errors.push(`${at}, line ${i + 1}: ${ids[i]} ${lookedUp ? "has no voice in the game's voice-over maps" : "could not be looked up"} to time it by; give ms.`); continue; }
+    if (!registered && lookedUp) warnings.push(`${at}, line ${i + 1}: ${ids[i]} has no subtitle entry in the game${d ? " or the project" : ""}. Until it is registered (a subtitle entry and a voice-over map entry), it plays only the speaker's name: no voice, no text and no lips.`);
     const start = l.at ?? t;
     made.push({ scene: scenePath, speaker: isV(l.speaker) ? "V" : actors.find((a) => sameName(a.name, l.speaker))!.name, stringId: ids[i], at: start, ms, text: l.text ?? d?.female ?? d?.male ?? "", registered });
     t = start + ms;

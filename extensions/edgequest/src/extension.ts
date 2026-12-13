@@ -5,7 +5,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
-import { readStory, BridgeClient, buildIndex, checkMarkdown, checkQuestMod, defaultCacheDir, modFromArchive, modFromFolder, findQuests, isGameFolder, isIndexCurrent, listGameFiles, loadIndex, resolveBridge, resolveGame, writeSpeakingFiles, type GameChoice, type QuestIndex, type SpeakingRequest, type SpeakingResult } from "./core";
+import { readStory, BridgeClient, SharedBridge, type BridgeRequester, buildIndex, checkMarkdown, checkQuestMod, defaultCacheDir, modFromArchive, modFromFolder, findQuests, isGameFolder, isIndexCurrent, listGameFiles, loadIndex, resolveBridge, resolveGame, writeSpeakingFiles, type GameChoice, type QuestIndex, type SpeakingRequest, type SpeakingResult } from "./core";
 import { isStoryFile, madeFiles, QuestMaker } from "./making";
 import { newQuest, ProjectTree } from "./projectTree";
 import { openRaw, QuestPages } from "./questPage";
@@ -15,7 +15,8 @@ import { StoryboardEditor } from "./storyboard";
 /** The parts of REDcode's API (version 1, docs/api.md) EDGEquest uses. */
 interface REDcodeApi {
   readonly apiVersion: 1;
-  bridge(): BridgeClient | undefined;
+  /** REDcode's own client: its methods differ from EDGEquest's copy, so it is used through SharedBridge. */
+  bridge(): { readonly running: boolean; request?: BridgeRequester["request"] } | undefined;
   gamePath(): string | undefined;
   /** The open WolvenKit project. */
   project(): { name: string; modName: string; dir: string } | undefined;
@@ -45,6 +46,8 @@ let view: vscode.TreeView<unknown>;
 let pages: QuestPages;
 let ownBridge: BridgeClient | undefined;
 let ownBridgeGame: string | undefined;
+let sharedFrom: BridgeRequester | undefined;
+let sharedBridge: SharedBridge | undefined;
 let index: QuestIndex | undefined;
 let loading: Promise<void> | undefined;
 let indexing: Promise<void> | undefined;
@@ -72,11 +75,19 @@ function findGame(search: boolean): Promise<GameChoice | undefined> {
   return resolveGame(settings, { redcodeGamePath: () => redcode()?.gamePath(), edgedeckGamePath: () => edgedeck()?.gamePath() }, search);
 }
 
-/** REDcode's running bridge when it reads the same game; otherwise EDGEquest's own, started once. */
+/** REDcode's running bridge when it reads the same game, through SharedBridge so that every method of
+ *  EDGEquest's client works on it (REDcode's own client has no locLines); otherwise EDGEquest's own,
+ *  started once. A REDcode bridge without `request` is not used. */
 async function getBridge(game: GameChoice): Promise<BridgeClient | undefined> {
   const rc = redcode();
   const shared = rc?.bridge();
-  if (shared?.running && rc?.gamePath()?.toLowerCase() === game.path.toLowerCase()) return shared;
+  if (shared?.running && typeof shared.request === "function" && rc?.gamePath()?.toLowerCase() === game.path.toLowerCase()) {
+    if (!sharedBridge || sharedFrom !== shared) {
+      sharedFrom = shared as BridgeRequester;
+      sharedBridge = new SharedBridge(sharedFrom);
+    }
+    return sharedBridge;
+  }
   if (ownBridge?.running && ownBridgeGame === game.path) return ownBridge;
   ownBridge?.stop();
   const choice = resolveBridge(settings);
