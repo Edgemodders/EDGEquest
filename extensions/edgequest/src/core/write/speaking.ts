@@ -112,6 +112,8 @@ export interface SpeakingResult {
 const NoId = 4294967295;
 const DefaultHold = 3000;
 const DefaultFirstLine = 1000;
+/** Words every placeholder warning holds, so writeSpeakingFiles can gather them into one. */
+const PlaceholderNote = "plays nothing";
 /** V's voice tag, as the game's scenes with V give it. */
 const VVoiceTag = "1103967280742240864";
 const isV = (s: string | undefined) => /^v$/i.test(s?.trim() ?? "");
@@ -334,7 +336,7 @@ export async function writeSpeakingScene(spec: SpeakingScene, inst: Instances, s
     actors.push({ ...a, id, copied });
   }
   const V = actors.length;
-  if (!spec.lines.length) warnings.push(`${at} has no lines: it plays nothing for ${spec.holdMs ?? DefaultHold} ms and ends, a placeholder for a slot. REDnode's probe of a person found by tag with no line ended cleanly (5 s); ${actors.length ? "" : "with no actors at all, "}unverified for this scene.`);
+  if (!spec.lines.length) warnings.push(`${at} has no lines: it ${PlaceholderNote} for ${spec.holdMs ?? DefaultHold} ms and ends, a placeholder for a slot. REDnode's probe of a person found by tag with no line ended cleanly (5 s); ${actors.length ? "" : "with no actors at all, "}unverified for this scene.`);
   const actorId = (name: string) => (isV(name) ? V : actors.find((a) => sameName(a.name, name))!.id);
 
   // The lines: their length and words from the game's voice-over maps and subtitle files, unless given.
@@ -534,13 +536,20 @@ export async function writeSpeakingFiles(bridge: BridgeClient, req: SpeakingRequ
 
   const src = source ?? speakingSourceFromBridge(bridge, req.language ?? "en-us", req.projectDir);
   const roots: [string, Json][] = [];
+  const placeholders: { path: string; warning: string }[] = [];
   for (const s of req.scenes ?? []) {
     const w = await writeSpeakingScene(s, inst, src);
     result.errors.push(...w.errors);
-    result.warnings.push(...w.warnings);
+    const note = s.lines.length ? undefined : w.warnings.find((x) => x.includes(PlaceholderNote));
+    if (note) placeholders.push({ path: s.path, warning: note });
+    result.warnings.push(...w.warnings.filter((x) => x !== note));
     result.lines.push(...w.lines);
     if (w.root) roots.push([gamePath(s.path), w.root]);
   }
+  // Many empty slots give one warning, not one each (EDGEweb, 2026-12-13: 31 for one line read as noise).
+  if (placeholders.length === 1) result.warnings.push(placeholders[0].warning);
+  else if (placeholders.length > 1)
+    result.warnings.push(`${placeholders.length} scenes have no lines (${placeholders[0].path} to ${placeholders[placeholders.length - 1].path}): each ${PlaceholderNote} for its holdMs and ends, a placeholder for a slot. REDnode's probe of a person found by tag with no line ended cleanly (5 s); unverified for these scenes.`);
   if (req.phase) roots.push([gamePath(req.phase.path), await writeScenePhase(req.phase.slots, inst)]);
   if (result.errors.length) return { ...result, lines: [] };
 

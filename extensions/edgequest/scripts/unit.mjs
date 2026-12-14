@@ -310,6 +310,13 @@ check(/madeWatchGlob = "source\/\{archive,resources\}\/\*\*"/.test(tree) && /mad
     const ok = await core.writeSpeakingFiles(bridge, { outDir: out, scenes: [spec], phase: { path: "mod\\me\\lines.questphase", slots: [{ scene: spec.path, fact: "me_angie_01" }] }, xl }, inst, source);
     check(ok.errors.length === 0 && fs.existsSync(path.join(out, "mod", "me", "lines", "angie_01.scene")) && fs.existsSync(path.join(out, "mod", "me", "lines.questphase")) && /lines\.questphase/.test(fs.readFileSync(xl, "utf8")),
       "the scene and phase are written under outDir at their game paths, and the .xl where asked", ok.errors.join(" | "));
+    const slot = (n) => ({ path: `mod\\me\\slots\\slot_0${n}.scene`, actors: [], lines: [] });
+    const slots = await core.writeSpeakingFiles(bridge, { outDir: out, scenes: [spec, slot(2), slot(3), slot(4)] }, inst, source);
+    const notes = slots.warnings.filter((w) => /plays nothing/.test(w));
+    check(slots.errors.length === 0 && notes.length === 1 && /^3 scenes have no lines \(mod\\me\\slots\\slot_02\.scene to mod\\me\\slots\\slot_04\.scene\)/.test(notes[0]),
+      "many placeholder scenes give one warning, naming the first and last (EDGEweb, 2026-12-13)", notes.join(" | "));
+    const one = await core.writeSpeakingFiles(bridge, { outDir: out, scenes: [slot(5)] }, inst, source);
+    check(one.warnings.length === 1 && /slot_05\.scene" has no lines: it plays nothing for 3000 ms/.test(one.warnings[0]), "one placeholder keeps its own warning", one.warnings.join(" | "));
   } finally {
     fs.rmSync(out, { recursive: true, force: true });
   }

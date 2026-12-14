@@ -35,7 +35,7 @@ A scene:
 |---|---|
 | `path` | Its game path: `mod\<yours>\<name>.scene`. Never under `base\` or `ep1\` |
 | `actors` | The people in it, each found in the world by a tag. They are numbered from 0, with V after them, as the game's scenes number them |
-| `lines` | What is said, in order. Empty for a **placeholder**, such as an unused slot of a fixed phase: it plays nothing for `holdMs` and ends, and it may have no actors (V alone). Written with a warning: unverified in the game |
+| `lines` | What is said, in order. Empty for a **placeholder**, such as an unused slot of a fixed phase: it plays nothing for `holdMs` and ends, and it may have no actors (V alone). Written with a warning: unverified in the game. Several placeholders in one request give one warning, naming the first and last |
 | `holdMs` | How long the scene lasts after its last line, in ms: 3000 by default. Then it ends and gives each person back to their workspot. Any value from 0 is written; 3000 is the one tested in the game (REDnode's S1) |
 
 An actor:
