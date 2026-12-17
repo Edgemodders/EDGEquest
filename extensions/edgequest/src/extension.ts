@@ -249,6 +249,8 @@ function storyTarget(given?: vscode.Uri | { file?: string }): vscode.Uri | undef
   return tab?.uri && isStoryFile(tab.uri) ? tab.uri : undefined;
 }
 
+let storyboards: StoryboardEditor | undefined;
+
 /** Copies a game scene into a quest: which scene, which quest and which beat, asking for what is not given. The
  *  story file gets the scene and a step that plays it; making the quest copies the file. */
 async function copyScene(given: { from?: string; file?: string; beat?: string }, projects: string[]): Promise<void> {
@@ -268,7 +270,7 @@ async function copyScene(given: { from?: string; file?: string; beat?: string },
   const doc = await vscode.workspace.openTextDocument(file);
   const story = readStory(doc.getText()).story;
   if (!story) throw new Error(`${path.basename(file)} has problems to fix first: they are listed on its Storyboard.`);
-  const beat = given.beat ?? (story.beats.length === 1 ? story.beats[0].name : (await vscode.window.showQuickPick(story.beats.map((b) => ({ label: b.objective, description: b.name })), { title: "In which beat does it play?", placeHolder: "It is added after the beat's other steps" }))?.description);
+  const beat = given.beat ?? (story.beats.length === 1 ? story.beats[0].name : (await vscode.window.showQuickPick(story.beats.map((b) => ({ label: b.objective, description: b.name })), { title: "In which beat does it play?", placeHolder: "It plays after the beat's other steps, before the quest ends there" }))?.description);
   if (!beat) return;
   const info = await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: "EDGEquest: reading the scene" }, async () => readGameScene(await bridgeNow(), from!, index));
   if (!info.exits.length) throw new Error("it has no way out, so the quest would stop in it. Pick another scene.");
@@ -284,6 +286,7 @@ async function copyScene(given: { from?: string; file?: string; beat?: string },
   // Saving makes the quest, which reads what the scene brings along onto its beat's page.
   await doc.save();
   await vscode.commands.executeCommand("vscode.openWith", doc.uri, StoryboardEditor.viewType);
+  storyboards?.show(doc.uri, beat);
   void vscode.window.showInformationMessage(`${name} is in ${path.basename(file)}, in the beat ${beat}. Its page shows where each way out goes and what it still has from its old quest. It is a copy of the game's own scene: say so when you share your mod.`);
 }
 
@@ -364,7 +367,7 @@ export function activate(context: vscode.ExtensionContext): EDGEquestApi {
       if (file) await vscode.env.clipboard.writeText(file);
     }),
     vscode.workspace.onDidChangeWorkspaceFolders(refreshProjects),
-    vscode.window.registerCustomEditorProvider(StoryboardEditor.viewType, new StoryboardEditor(context, log, async () => {
+    vscode.window.registerCustomEditorProvider(StoryboardEditor.viewType, storyboards = new StoryboardEditor(context, log, async () => {
       const contacts = await gameContacts(await bridgeNow(), cacheDir);
       return contacts.map((c) => ({ id: c.id, name: contactName(c, index?.journal), rejectable: c.rejectable })).sort((a, b) => a.name.localeCompare(b.name));
     }), { webviewOptions: { retainContextWhenHidden: true } }),

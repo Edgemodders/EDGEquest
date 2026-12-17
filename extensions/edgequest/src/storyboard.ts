@@ -79,6 +79,16 @@ export class StoryboardEditor implements vscode.CustomTextEditorProvider {
     private readonly contacts: () => Promise<{ id: string; name: string; rejectable: boolean }[]>,
   ) {}
 
+  /** Beats to show when a story's Storyboard next draws, by file; and how to draw the open ones again. */
+  private readonly showNext = new Map<string, string>();
+  private readonly open = new Map<string, () => void>();
+
+  /** Shows a beat's page on a story's Storyboard: now when it is open, else once it opens. */
+  show(uri: vscode.Uri, beat: string): void {
+    this.showNext.set(uri.toString(), beat);
+    this.open.get(uri.toString())?.();
+  }
+
   /** Picks who calls V. */
   private async pickCaller(): Promise<string | undefined> {
     const items = this.contacts().then((all) => all.map((c) => ({ label: c.name, description: c.id, detail: c.rejectable ? undefined : "V cannot reject their call", id: c.id })));
@@ -94,7 +104,9 @@ export class StoryboardEditor implements vscode.CustomTextEditorProvider {
     panel.webview.html = this.html(panel.webview, media);
     const post = () => {
       try {
-        void panel.webview.postMessage({ type: "model", model: withTakeUris(boardModel(document.getText(), document.uri.fsPath), project, panel.webview) });
+        const key = document.uri.toString(), show = this.showNext.get(key);
+        void panel.webview.postMessage({ type: "model", show, model: withTakeUris(boardModel(document.getText(), document.uri.fsPath), project, panel.webview) });
+        this.showNext.delete(key);
       } catch (e) {
         this.log(`Storyboard: ${e instanceof Error ? e.message : String(e)}`);
       }
@@ -107,7 +119,8 @@ export class StoryboardEditor implements vscode.CustomTextEditorProvider {
       vscode.workspace.onDidChangeTextDocument((e) => { if (e.document.uri.toString() === document.uri.toString()) later(); }),
       watcher, watcher.onDidChange(later), watcher.onDidCreate(later), watcher.onDidDelete(later),
     ];
-    panel.onDidDispose(() => subs.forEach((s) => s.dispose()));
+    this.open.set(document.uri.toString(), post);
+    panel.onDidDispose(() => { subs.forEach((s) => s.dispose()); if (this.open.get(document.uri.toString()) === post) this.open.delete(document.uri.toString()); });
     panel.webview.onDidReceiveMessage((m: Message) => void this.handle(m, document, post).catch((e) => {
       const msg = e instanceof Error ? e.message : String(e);
       if (!(e instanceof StoryEditError)) this.log(`Storyboard: ${msg}`);

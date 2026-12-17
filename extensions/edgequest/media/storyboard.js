@@ -23,6 +23,7 @@
     if (e.data.type !== "model") return;
     model = e.data.model;
     if (!model.beats[selected]) selected = model.beatNames[0]?.name;
+    if (e.data.show && model.beats[e.data.show]) return select(e.data.show, true);
     render();
   });
 
