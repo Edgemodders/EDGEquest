@@ -9,7 +9,7 @@ import * as path from "path";
 import * as vscode from "vscode";
 import {
   type BoardModel, setPath, addBeat, addOption, addScene, assignVoiceIds, boardModel, convertToBeats, deleteBeat, edgewaveLines, insertItem, moveItem, moveOption, readStory, readVoiceRecord, removeItem, removeOption, setOption, type OptionChange,
-  renameObjective, renameOption, sceneLines, setChoiceGo, setLine, setLineVoice, setThen, setTodoDone,
+  renameObjective, renameOption, sceneLines, setCall, setChoiceGo, setLine, setLineVoice, setThen, setTodoDone,
   takeBackTakes, voiceArchiveDir, soundOnProblem, StoryEditError,
 } from "./core";
 
@@ -39,6 +39,7 @@ type Message =
   | { type: "removeOption"; choice: Path; option: string }
   | { type: "optionKind"; option: Path; change: OptionChange }
   | { type: "addStep"; beat: string }
+  | { type: "caller"; scene: string }
   | { type: "addSound"; list: Path; index: number }
   | { type: "editSound"; at: Path; kind: "music" | "sound"; event: string }
   | { type: "soundOn"; at: Path; on: string }
@@ -69,7 +70,18 @@ async function edgewave(): Promise<EDGEwaveApi | undefined> {
 export class StoryboardEditor implements vscode.CustomTextEditorProvider {
   static readonly viewType = "edgequest.storyboard";
 
-  constructor(private readonly context: vscode.ExtensionContext, private readonly log: (line: string) => void) {}
+  /** contacts: who can call V, from the game. */
+  constructor(
+    private readonly context: vscode.ExtensionContext,
+    private readonly log: (line: string) => void,
+    private readonly contacts: () => Promise<{ id: string; name: string; rejectable: boolean }[]>,
+  ) {}
+
+  /** Picks who calls V. */
+  private async pickCaller(): Promise<string | undefined> {
+    const items = this.contacts().then((all) => all.map((c) => ({ label: c.name, description: c.id, detail: c.rejectable ? undefined : "V cannot reject their call", id: c.id })));
+    return (await vscode.window.showQuickPick(items, { title: "Who calls V?", placeHolder: "Search: Judy, Regina, fixer names...", matchOnDescription: true }))?.id;
+  }
 
   async resolveCustomTextEditor(document: vscode.TextDocument, panel: vscode.WebviewPanel): Promise<void> {
     const media = vscode.Uri.joinPath(this.context.extensionUri, "media");
@@ -181,6 +193,11 @@ export class StoryboardEditor implements vscode.CustomTextEditorProvider {
       }
       case "optionKind": return this.edit(document, (t) => setOption(t, m.option, m.change));
       case "addStep": return this.addStep(document, m.beat);
+      case "caller": {
+        const who = await this.pickCaller();
+        if (who) return this.edit(document, (t) => setCall(t, m.scene, who));
+        return;
+      }
       case "addSound": {
         const event = await pickSound("sound", path.dirname(document.uri.fsPath), undefined, true);
         if (!event) return;
@@ -213,6 +230,7 @@ export class StoryboardEditor implements vscode.CustomTextEditorProvider {
     const kinds: (vscode.QuickPickItem & { step: string })[] = [
       { label: "$(location) Arrive at a place", detail: "Waits until V is inside the place's trigger area", step: "arrive" },
       { label: "$(comment-discussion) Play a scene", detail: "Lines and choices, here or in a new scene", step: "scene" },
+      { label: "$(device-mobile) Phone call", detail: "Someone calls V: one of the game's contacts, with their picture. It rings again when V rejects it", step: "call" },
       { label: "$(watch) Wait", detail: "A number of seconds", step: "wait" },
       { label: "$(symbol-variable) Set a fact", detail: "Remember something for later; the quest's id is put in front", step: "set" },
       { label: "$(music) Music", detail: "Start or stop a music cue: the game's own, by name (a cue's _STOP ends it)", step: "music" },
@@ -220,8 +238,12 @@ export class StoryboardEditor implements vscode.CustomTextEditorProvider {
       ...(ending < 0 ? [{ label: "$(pass) The quest succeeds", detail: "Ends the quest here", step: "done" }, { label: "$(error) The quest fails", detail: "Ends the quest here", step: "failed" }] : []),
     ];
     const pick = await vscode.window.showQuickPick(kinds, { title: `New step in ${b.objective}` });
+    const sceneName = (title: string, value?: string) => vscode.window.showInputBox({
+      title, value, prompt: "Its name: lower case letters, digits and _",
+      validateInput: (v) => (/^[a-z][a-z0-9_]*$/.test(v) ? story.scenes.has(v) ? "There is a scene with this name already." : undefined : "Lower case letters, digits and _, starting with a letter."),
+    });
     if (!pick) return;
-    let step: unknown, scene: string | undefined;
+    let step: unknown, scene: string | undefined, call: string | undefined;
     switch (pick.step) {
       case "arrive": {
         const places = [...story.places.keys()];
@@ -236,11 +258,21 @@ export class StoryboardEditor implements vscode.CustomTextEditorProvider {
         const chosen = await vscode.window.showQuickPick([NewScene, ...story.scenes.keys()], { title: "Which scene?" });
         if (!chosen) return;
         if (chosen === NewScene) {
-          const name = await vscode.window.showInputBox({ title: "New scene", prompt: "Its name: lower case letters, digits and _", validateInput: (v) => (/^[a-z][a-z0-9_]*$/.test(v) ? story.scenes.has(v) ? "There is a scene with this name already." : undefined : "Lower case letters, digits and _, starting with a letter.") });
+          const name = await sceneName("New scene");
           if (!name) return;
           scene = name;
           step = { scene: name };
         } else step = { scene: chosen };
+        break;
+      }
+      case "call": {
+        call = await this.pickCaller();
+        if (!call) return;
+        let free = `${call}_calls`;
+        for (let n = 2; story.scenes.has(free); n++) free = `${call}_calls_${n}`;
+        scene = await sceneName("New phone call", /^[a-z]/.test(free) ? free : `call_${free}`);
+        if (!scene) return;
+        step = { scene };
         break;
       }
       case "wait": {
@@ -265,7 +297,7 @@ export class StoryboardEditor implements vscode.CustomTextEditorProvider {
       default: step = pick.step;
     }
     const at = ending >= 0 ? ending : b.steps.length;
-    return this.edit(document, (t) => insertItem(scene ? addScene(t, scene) : t, ["beats", beat, "steps"], at, step));
+    return this.edit(document, (t) => insertItem(scene ? addScene(t, scene, undefined, call) : t, ["beats", beat, "steps"], at, step));
   }
 
   /** Voices a scene's lines, or one, through EDGEwave. A take is kept by the line's id, so every line gets a

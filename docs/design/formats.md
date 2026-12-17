@@ -110,7 +110,7 @@ A scan of 4,627 of the game's 8,612 `.scene` files (the rest were missed: REDbri
 | Performers | `debugSymbols` lists each performer: V's `#player` is performer id 1 for actor id 0, so **performer = actorId × 256 + 1 holds** |
 | Entry and exit | `entryPoints` `Start 0` and `exitPoints` `End 0`, which become the phase's scene node sockets. **A scene branches its quest by its exits:** each exit point names an `scnEndNode`, and the quest's scene node has an output socket of the same name. 375 of 392 scene nodes in 300 side and minor quest phases have several outputs (2026-10-23); `mq000_03_secret_room.scene` has exits `try_get_inside`, `whats_this`, `dont_believe` and `End 3`. End nodes are `Terminating` or `NonTerminating`. EDGEquest makes a `go_<beat>` exit per beat a choice goes on to |
 | Other | Empty workspots, props, effects; an `interruptionScenarios` default; `resouresReferences` lists the lip sync anim set; `sceneCategoryTag` (`minorQuests`, `other`, …) |
-| A phone call | The caller is a `scnActorDef` (`spawnSet`); their lines have `isHolocallSpeaker` 1 and `Vo_Expression_Phone`. How the phase opens the call and shows the caller's portrait is the next study |
+| A phone call | The caller is a `scnActorDef` (`spawnSet`); their lines have `isHolocallSpeaker` 1 and `Vo_Expression_Phone`. The rest is under [Phone calls](#phone-calls-q2-study-2026-12-16) |
 
 ### Choice options
 
@@ -124,6 +124,24 @@ How the game marks an option, from 2,722 options in 579 sampled scenes and the g
 | Other | `iconTagIds` (`ChoiceCaptionParts.SitIcon`, `JackInIcon`, …) for action options; `isSingleChoice` (157); `timedParams` (timed choices, rare); `gameplayAction` (`Interactions.Inspect`) |
 
 EDGEquest writes yellow from the story (worked out or `main:`), a lifepath as both blueline and quest condition, a check with `DeviceContentAssignment.Autoscaling` (power level `Character.ScaleToPlayerLevel`), a payment with `Pay` set too. In-game test 8 (2026-11-03) confirmed that paying takes the money and that a failed check shows locked; on 2026-12-04 a passed check (Body medium, 15 needed, V's 15) could be chosen and the quest went on (dimmed, `15 / 20`: V's value over the number needed; a passed check shows V's value alone). On the same day, with V's lifepath set to Nomad, the Corpo option was hidden.
+
+## Phone calls (Q2 study, 2026-12-16)
+
+Every scene of the game outside its `versions` folders was read on game 2.51: 384 scenes talk to the phone, beside the contacts' own 88.
+
+| Part | What the game does |
+|---|---|
+| The contact's side | `base\quest\holocalls\<who>\<who>_holocall.questphase` and its scene, running from the start of the game (`holocall_initializers`). They wait for facts, ring, show the picture, hang up and answer with facts. 64 of the 88 contacts have a figure to show (a `spawnSet` actor, such as entry `judy_holo` at `#judy_holo`); the others are voice only or belong to one quest |
+| The facts | `holo_<who>_calls_v_start_activate` 1 rings; `..._rejectable` 1 lets V reject; then `..._start_done` 1 (V answered) or `..._rejected` 1. `..._end_activate` 1 hangs up, and `..._end_done` 1 says it is over. The quest puts each answer back to 0. `<who>` is nearly always the folder's name (`frank` is `frank_nostra`, `sandra` is `sandra_dorsett`). Phantom Liberty's contacts do not read `rejectable` |
+| Asking again | The contact's phase drops a start it cannot do. The quest's scene waits 2 s, then until no call is being set up (`holo_setup_active`, `holo_setup_started` and its own start below 1) and content is not locked, waits 2 s more and sets the start fact again; a `scnCutControlNode` stops this once V answers |
+| The caller in the quest's scene | Always `acquisitionPlan` `spawnSet` on the contact's own figure, with their voice tag and a lip sync set listed (all 391). V is the actor after them |
+| Lines | The caller's: `isHolocallSpeaker` 1, `Vo_Expression_Phone`. V's: 0, `Vo_Expression_Spoken` |
+| Interrupted | The scene has a second interruption scenario, `Holocall` (id 2, queue `holocall_queue`), which a `scnInterruptManagerNode` switches on when V answers (the 6 m rule off) and off before hanging up. It starts on `holo_interrupt_call` above 0. The quest's scene node then has the outputs `Holocall INT`, which sets the end fact, and `Holocall RET`, which sets the start fact: the caller hangs up and calls back (382 of 393 call scene nodes) |
+| Rejected | The scene ends by its own exit (`rejected_out`), and the quest goes on, usually with a text message |
+| Muted | The phase tests `questPhoneMuted_ConditionType` before the scene: group `fixer_briefs_and_debriefs` in 216 places, `ncpd_dispatcher` in 18, none in 2 |
+| Where | 346 of the call scene nodes name a marker node, 47 use the tag `around_player` |
+
+EDGEquest writes this, with `around_player`, no mute group, and a wait that leads back to the muted test for a call that was rejected or muted.
 
 ## Music and sound in quests (Q4 study, 2026-10-24)
 

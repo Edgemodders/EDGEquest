@@ -162,13 +162,13 @@ Asked for by the owner on 2026-10-29: a quest runs code from REDnode packages, s
 
 ## Phone calls and Copy Scene
 
-**Agreed 2026-12-16** (the owner, on the Overnight Results page): a rejected or muted call rings again after 60 seconds by default, and phone calls come before Copy Scene. The last two parts of Q2; the owner asked for the plans on 2026-12-06. The game facts were read from game 2.5's files on 2026-12-06; nothing here has been tried in the game yet.
+**Agreed 2026-12-16** (the owner, on the Overnight Results page): a rejected or muted call rings again after 60 seconds by default, and phone calls come before Copy Scene. The last two parts of Q2; the owner asked for the plans on 2026-12-06. The game facts were read from game 2.5's files on 2026-12-06; nothing here has been tried in the game yet. **Phone calls built 2026-12-16** (core `calls.ts`, `write/scene.ts`, `write/phase.ts`); in-game test 11 is next.
 
 ### What the game does for a phone call (read 2026-12-06)
 
 | Part | What the game has |
 |---|---|
-| Who can call | 68 contacts, each with a phase and a scene under `base\quest\holocalls\<who>\` (`judy`, `mr_hands`, `rogue`, `panam` and so on), all run by `holocall_initializers.questphase` |
+| Who can call | 88 contacts, 64 of them with a picture (read in full 2026-12-16; [formats](design/formats.html#phone-calls-q2-study-2026-12-16)), each with a phase and a scene under `base\quest\holocalls\<who>\` (`judy`, `mr_hands`, `rogue`, `panam` and so on), all run by `holocall_initializers.questphase` |
 | How a call starts | A quest scene sets the fact `holo_<who>_calls_v_start_activate` (and `holo_<who>_calls_v_rejectable`). The contact's own phase hears it, plays the ringing and the opening through its scene, and sets `holo_<who>_calls_v_start_done`. Rejecting sets `holo_<who>_calls_v_rejected` |
 | How it ends | The quest scene sets `holo_<who>_calls_v_end_activate` and waits for `holo_<who>_calls_v_end_done` |
 | The caller in the scene | A `scnActorDef` acquired by `spawnSet` from `#<who>_holo` (entry `<who>_holo`), with the contact's voice tag; read in `judy_holocall.scene` and `sts_ep1_13_holocall_debrief.scene` |
@@ -178,14 +178,14 @@ Asked for by the owner on 2026-10-29: a quest runs code from REDnode packages, s
 
 | Part | Proposal |
 |---|---|
-| The story file | As it reads today: `scenes: <name>: { call: judy, lines: [...] }`, lines by V and the caller, choices as in any scene. `call:` names one of the 68 contacts. A beat plays it with `scene: <name>`, as any scene |
+| The story file | As it reads today: `scenes: <name>: { call: judy, lines: [...] }`, lines by V and the caller, choices as in any scene. `call:` names one of the 64 contacts with a picture, by id or name. A beat plays it with `scene: <name>`, as any scene |
 | What make writes | A scene placed `around_player` (checked: 156 game scenes use it), the caller as the game's holo actor for that contact (its NodeRef, entry and voice tag read from the contact's own holocall scene through REDbridge), caller lines marked as holocall lines (`isHolocallSpeaker`, `Vo_Expression_Phone`), and the call's facts around the lines as in the example |
 | If V rejects or the phone is muted | The beat waits and the call rings again after a while (a `retry:` time, 60 s by default; agreed 2026-12-16). Not built: `rejected: <beat>`, which would go on to another beat, as the game sends a text instead |
-| The Storyboard | A scene's **phone call with** picker lists the 68 contacts by name; the caller's lines get their speaker from it |
+| The Storyboard | A scene's **phone call with** picker lists them by name; the caller's lines get their speaker from it |
 | Voice | The caller's lines are voiced through EDGEwave like anyone else's. Whether the game puts its phone filter on a mod's own `.wem` is *unverified*: in-game test 11 shows it |
-| Checks | `call:` is a known contact; only V and the caller speak; a warning when the contact's phase is not running yet in the story (some contacts only call after their quest; *unverified* which) |
-| MCP | Nothing new: `quest_edit` already writes `call:`; `quest_describe` names the caller |
-| Not in the first build | V calling someone from the phone (needs the contact's phone entries); a caller who is not one of the 68 (needs a holo spawn set and a contact: with EDGEbuilder and EDGEfab later) |
+| Checks | `call:` is a known contact; only V and the caller speak; not built: a warning when the contact's phase is not running yet in the story (the phases all start with the game; whether every contact can call at any point is *unverified*) |
+| MCP | `quest_contacts` lists who can call (new); `quest_edit` has `addScene` with `call`, and `setCall` |
+| Not in the first build | V calling someone from the phone (needs the contact's phone entries); a caller who is not one of the 64 (needs a holo spawn set and a contact: with EDGEbuilder and EDGEfab later) |
 | Test | In-game test 11: after the template's arrival, Judy calls; it rings, V answers, her portrait shows, two lines and a choice, she hangs up; then once more, rejected |
 
 ### Copy Scene: the plan

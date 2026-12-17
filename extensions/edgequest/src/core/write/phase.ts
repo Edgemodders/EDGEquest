@@ -4,9 +4,10 @@
 // docs/design/formats.md).
 
 import type { Json } from "../graph";
-import { alwaysGoes, sceneGoes, type Story } from "../story";
+import type { Contact } from "../calls";
+import { DefaultRetry, alwaysGoes, sceneGoes, type Story } from "../story";
 import { Instances, cname, entityRef, handle, Handle, nodeRef, resource } from "./wk";
-import { AreaLookup, Layout, QuestFileEntryIndex, SceneEntry, SceneExit, goExit } from "./layout";
+import { AreaLookup, Layout, QuestFileEntryIndex, CallInterruption, SceneEntry, SceneExit, SceneRejected, goExit } from "./layout";
 
 type SocketKind = "Input" | "Output" | "CutDestination";
 
@@ -56,7 +57,7 @@ export interface PhaseProblem {
 
 type End = { node: Built; out: string };
 
-export async function writePhase(story: Story, files: Layout, inst: Instances, areaOf: AreaLookup): Promise<{ root: Json; problems: PhaseProblem[] }> {
+export async function writePhase(story: Story, files: Layout, inst: Instances, areaOf: AreaLookup, callerOf: (scene: string) => Contact | undefined = () => undefined): Promise<{ root: Json; problems: PhaseProblem[] }> {
   const g = new GraphBuilder(inst);
   const problems: PhaseProblem[] = [];
   const prefabs = new Set<string>();
@@ -119,8 +120,31 @@ export async function writePhase(story: Story, files: Layout, inst: Instances, a
           // nodes in 300 game phases have several outputs, 2026-10-23); the rest of the beat follows "end".
           const goes = story.scenes.get(s.scene) ? sceneGoes(story.scenes.get(s.scene)!) : [];
           const location = { $type: "scnWorldMarker", type: "Tag", tag: cname("around_player"), nodeRef: { $type: "NodeRef", $storage: "uint64", $value: "0" } };
-          const n = await g.node("questSceneNodeDefinition", { sceneFile: resource(files.scene(s.scene)), sceneLocation: location }, [SceneEntry], [SceneExit, ...goes.map(goExit)]);
-          chain(n, SceneEntry, SceneExit);
+          const caller = callerOf(s.scene);
+          const exits = [SceneExit, ...goes.map(goExit)];
+          if (caller) exits.push(...(caller.rejectable ? [SceneRejected] : []), `${CallInterruption} INT`, `${CallInterruption} RET`);
+          const n = await g.node("questSceneNodeDefinition", { sceneFile: resource(files.scene(s.scene)), sceneLocation: location }, [SceneEntry], exits);
+          if (!caller) chain(n, SceneEntry, SceneExit);
+          else {
+            // A phone call: not while the phone is muted. Muted or rejected, it waits and rings again.
+            const muted = await g.node("questConditionNodeDefinition", {
+              condition: handle(await inst.make("questSystemCondition", { type: handle(await inst.make("questPhoneMuted_ConditionType", { groupName: cname(""), inverted: 0 })) })),
+            }, ["In"], ["True", "False"]);
+            chain(muted, "In", "False");
+            const after = story.scenes.get(s.scene)!.retry ?? DefaultRetry;
+            const later = await g.node("questPauseConditionNodeDefinition", {
+              condition: handle(await inst.make("questTimeCondition", { type: handle(await inst.make("questRealtimeDelay_ConditionType", { hours: 0, minutes: 0, seconds: Math.floor(after), miliseconds: Math.round((after % 1) * 1000) })) })),
+            }, ["In"], ["Out"]);
+            g.connect(muted, "True", later, "In");
+            g.connect(later, "Out", muted, "In");
+            chain(n, SceneEntry, SceneExit);
+            if (caller.rejectable) g.connect(n, SceneRejected, later, "In");
+            // Interrupted (combat, a chase): the caller hangs up, and calls back once it is over.
+            for (const [end, what] of [["INT", "end"], ["RET", "start"]] as const) {
+              const type = handle(await inst.make("questSetVar_NodeType", { factName: `holo_${caller.fact}_calls_v_${what}_activate`, value: 1, setExactValue: 1 }));
+              g.connect(n, `${CallInterruption} ${end}`, await g.node("questFactsDBManagerNodeDefinition", { type }, ["In"], ["Out"]), "In");
+            }
+          }
           for (const to of goes) jumps.push({ from: { node: n, out: goExit(to) }, beat: b.name, to });
           if (alwaysGoes(story.scenes.get(s.scene)?.items ?? [])) cut = true; // nothing after it happens
           break;

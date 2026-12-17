@@ -125,10 +125,16 @@ export type SceneItem =
 
 export interface SceneSpec {
   name: string;
-  /** A phone call with this person: their name as the line speaker. Absent: V alone. */
+  /** A phone call with this person, one of the game's contacts (calls.ts): their name as the line speaker.
+   *  Absent: V alone. */
   call?: string;
+  /** A call V rejected, or that came while the phone was muted, rings again after this many seconds. */
+  retry?: number;
   items: SceneItem[];
 }
+
+/** How long a rejected or muted call waits before it rings again (agreed 2026-12-16). */
+export const DefaultRetry = 60;
 
 export interface Story {
   title: string;
@@ -369,8 +375,13 @@ export function readStory(text: string): StoryRead {
     if (!Name.test(name)) add(["scenes", name], `scenes ${name}`, `The scene name "${name}" must be lower case letters, digits and _.`);
     if (Array.isArray(v)) scenes.set(name, { name, items: readItems(v, ["scenes", name], `scenes ${name}`, Speakers) });
     else if (v && typeof v === "object" && typeof (v as Record<string, unknown>).call === "string") {
-      const call = String((v as Record<string, unknown>).call);
-      scenes.set(name, { name, call, items: readItems((v as Record<string, unknown>).lines, ["scenes", name, "lines"], `scenes ${name}`, new Set(["V", call])) });
+      const call = String((v as Record<string, unknown>).call).trim();
+      const raw = (v as Record<string, unknown>).retry;
+      const retry = raw === undefined || raw === null ? undefined : Number(raw);
+      if (!call || call === "V") add(["scenes", name, "call"], `scenes ${name}`, "call names who calls V: one of the game's contacts, such as call: judy.");
+      if (retry !== undefined && !(retry >= 5)) add(["scenes", name, "retry"], `scenes ${name}`, `retry is the seconds until a rejected call rings again, 5 or more (${DefaultRetry} without it).`);
+      for (const k of Object.keys(v)) if (!["call", "retry", "lines"].includes(k)) add(["scenes", name, k], `scenes ${name}`, `Unknown key "${k}" in a phone call. Keys: call, retry, lines.`);
+      scenes.set(name, { name, call, ...(retry !== undefined ? { retry } : {}), items: readItems((v as Record<string, unknown>).lines, ["scenes", name, "lines"], `scenes ${name}`, new Set(["V", call])) });
     } else add(["scenes", name], `scenes ${name}`, `The scene "${name}" is a list of lines, or call: <who> with lines: for a phone call.`);
   }
 

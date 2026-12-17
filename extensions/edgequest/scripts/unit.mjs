@@ -29,6 +29,55 @@ const check = (ok, what, detail = "") => {
   check(await core.listGameFiles(never, ".scene").then(() => false, (e) => /too many \.scene files/.test(e.message)), "a list that stays cut is an error, not a short list");
 }
 
+// Phone calls: who calls, the story's words for one, and its edits.
+{
+  const fact = (name) => ({ $type: "questVarComparison_ConditionType", factName: name });
+  const contact = (who, { actor = true, rejectable = true, journal = who, node = `#${who}_holo` } = {}) => ({
+    actors: actor ? [{ acquisitionPlan: "spawnSet", spawnSetParams: { reference: { $value: node }, entryName: { $value: `${who}_holo` } }, voicetagId: { id: "7" } }] : [],
+    sceneGraph: { Data: { graph: [...["start_done", "end_done", ...(rejectable ? ["rejectable"] : [])].map((s) => fact(`holo_${who}_calls_v_${s}`)), { $type: "questCallContact_NodeType", caller: { Data: { realPath: `contacts/${journal}` } }, addressee: { Data: { realPath: "contacts/player" } } }] } },
+  });
+  const at = (who) => `base\\quest\\holocalls\\${who}\\${who}_holocall.scene`;
+  const judy = core.readContact(at("judy"), contact("judy"));
+  check(judy?.id === "judy" && judy.fact === "judy" && judy.node === "#judy_holo" && judy.entry === "judy_holo" && judy.voiceTag === "7" && judy.rejectable && judy.journal === "contacts/judy", "a contact is read from their own holocall scene", JSON.stringify(judy));
+  check(core.readContact(at("frank"), contact("frank_nostra"))?.fact === "frank_nostra" && core.readContact(at("reed"), contact("reed", { rejectable: false }))?.rejectable === false && !core.readContact(at("weyland"), contact("weyland", { actor: false })) && !core.readContact("base\\quest\\q1\\judy.scene", contact("judy")),
+    "the facts' own name is used, an unrejectable contact is known, and one with no picture cannot call");
+  const regina = core.readContact(at("reggie"), contact("reggie", { journal: "regina_jones" })), cap = core.readContact(at("muamar"), contact("muamar", { journal: "muamar_el_capitan_reyes" }));
+  const names = { "contacts/judy": { text: "Judy Alvarez" }, "contacts/regina_jones": { text: "Regina Jones" }, "contacts/muamar_el_capitan_reyes": { text: 'Muamar "El Capitan" Reyes' } };
+  const who = (q, n = names) => core.findContact([judy, regina, cap], q, n)?.id;
+  check([who("judy"), who("Judy Alvarez"), who("Regina"), who("El Capitan"), who("Regina", {}), who("Johnny"), who("")].join() === "judy,judy,reggie,muamar,reggie,,", "a caller is found by id, full name or a part of the name only they have");
+
+  const story = `quest: A Call\nid: a_call\nauthor: me\nbeats:\n  one:\n    objective: Answer\n    steps: [ { scene: judy_calls }, done ]\nscenes:\n  judy_calls:\n    call: judy # who\n    lines:\n      - judy: Hey V.\n      - choice:\n          Hi.: [ { judy: "Good." } ]\n          Bye.: { main: yes, then: [ { judy: "Fine." }, { V: "Bye." } ] }\n`;
+  const read = core.readStory(story);
+  check(!read.problems.length && read.story.scenes.get("judy_calls").call === "judy" && core.storyLines(read.story).map((l) => l.speaker).join() === "judy,judy,judy,V", "a phone call reads, its lines by the caller and V", JSON.stringify(read.problems));
+  const bad = core.readStory(story.replace("call: judy # who", "call: judy\n    retry: 1\n    ring: 2"));
+  check(bad.problems.some((p) => /5 or more/.test(p.message)) && bad.problems.some((p) => /Unknown key "ring"/.test(p.message)) && core.readStory(story.replace("# who", "\n    retry: 30")).story.scenes.get("judy_calls").retry === 30, "retry is 5 seconds or more, and an unknown key in a call is named");
+  const changed = core.setCall(story, "judy_calls", "panam");
+  check(/call: panam # who/.test(changed) && !/judy:/.test(changed.replace("judy_calls:", "")) && core.storyLines(core.readStory(changed).story).map((l) => l.speaker).join() === "panam,panam,panam,V", "another caller takes over the lines, inside options too, and the comment stays", changed);
+  const added = core.readStory(core.addScene(story, "second", undefined, "reggie"));
+  check(!added.problems.length && added.story.scenes.get("second").call === "reggie" && added.story.scenes.get("second").items[0].speaker === "reggie", "a new phone call starts with the caller's line");
+  const board = core.boardModel(story, path.join(os.tmpdir(), "none", "a_call.quest.yaml")).beats.one.scenes[0];
+  check(board.call === "judy" && board.retry === 60 && board.speakers.join() === "V,judy", "the Storyboard shows who calls and when it rings again");
+
+  // The scene and the phase, from bare type defaults.
+  const inst = new core.Instances(async (type) => ({ $type: type }));
+  const s = read.story, spec = s.scenes.get("judy_calls");
+  const unwrap = (x) => (x && typeof x === "object" && "Data" in x && "HandleId" in x ? x.Data : x);
+  const root = core.cr2wJson((await core.writeScene(s, spec, inst, undefined, judy)).root).Data.RootChunk;
+  const nodes = root.sceneGraph.Data.graph.map(unwrap), lines = nodes.flatMap((n) => (n.events ?? []).map(unwrap)).filter((e) => e.$type === "scnDialogLineEvent");
+  const factsSet = nodes.map((n) => n.questNode?.Data?.type?.Data).filter((t) => t?.$type === "questSetVar_NodeType").map((t) => `${t.factName}=${t.value}`);
+  check(root.actors[0].actorId.id === 0 && root.playerActors[0].actorId.id === 1 && root.screenplayStore.lines.map((l) => l.speaker.id).join() === "0,0,0,1" && lines.map((e) => e.voParams.isHolocallSpeaker).join() === "1,1,1,0" && root.actors[0].lipsyncAnimSet.id === 0 && root.resouresReferences.lipsyncAnimSets.length === 1,
+    "the caller is actor 0 on the phone and V after them, and only the caller's lines are phone lines");
+  check(["start_activate=1", "rejectable=1", "rejected=0", "start_done=0", "end_activate=1", "end_done=0"].every((f) => factsSet.includes(`holo_judy_calls_v_${f}`)) && root.exitPoints.map((e) => e.name.$value).join() === "end,rejected" && root.interruptionScenarios[1]?.name.$value === "Holocall",
+    "it rings, hears V answer or reject, and hangs up, by the phone's facts", factsSet.join());
+  const ids = new Set(nodes.map((n) => n.nodeId.id)), goesTo = nodes.flatMap((n) => (n.outputSockets ?? []).flatMap((o) => o.destinations.map((d) => d.nodeId.id)));
+  check(ids.size === nodes.length && goesTo.every((i) => ids.has(i)) && nodes.every((n) => n.$type === "scnStartNode" || goesTo.includes(n.nodeId.id)), "every step of the call is reached, and leads to one that exists");
+  const alone = core.cr2wJson((await core.writeScene(s, { name: "x", items: [{ kind: "line", speaker: "V", text: "Hm." }] }, inst)).root).Data.RootChunk;
+  check(alone.actors.length === 0 && alone.playerActors[0].actorId.id === 0 && alone.interruptionScenarios.length === 1 && alone.exitPoints.length === 1, "a scene with V alone is as before");
+  check((await core.writeScene(s, spec, inst)).problems.some((p) => /phone call with judy, who is not one of the game's contacts/.test(p)), "a caller who is no contact is a problem that says where to find them");
+  const phase = core.cr2wJson((await core.writePhase(s, core.layout(s), inst, () => undefined, () => judy)).root);
+  check(/questPhoneMuted_ConditionType/.test(JSON.stringify(phase)) && /"seconds":60/.test(JSON.stringify(phase)) && ["rejected", "Holocall INT", "Holocall RET"].every((n) => JSON.stringify(phase).includes(`"${n}"`)), "the phase rings again after 60 s when muted or rejected, and hangs up and calls back around a fight");
+}
+
 // The Project view: what a project holds for EDGEquest.
 const proj = fs.mkdtempSync(path.join(os.tmpdir(), "edgequest-unit-"));
 try {

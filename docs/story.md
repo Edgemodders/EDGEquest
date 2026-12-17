@@ -124,7 +124,43 @@ Scenes are listed under `scenes:` by name. A scene is a list of items, played in
 | `sound: <event>` | Plays a sound event on V between lines |
 | `go: <beat>` | Ends the scene and sends the quest to that beat. Last in its list |
 
-In this preview, V is alone in scenes. People standing in a scene and phone calls are coming.
+A scene has V alone, or is a phone call (below). People standing in a scene are coming.
+
+### Phone calls
+
+A scene can be a phone call: one of the game's contacts calls V, with their picture on the phone.
+
+```yaml
+scenes:
+  judy_calls:
+    call: judy        # who calls
+    retry: 60         # optional: seconds until a rejected call rings again
+    lines:
+      - judy: Hey V. Got a minute?
+      - V: For you, sure.
+      - choice:
+          I'm in.:
+            - judy: Knew it.
+          Not now.:
+            - go: another_time
+```
+
+| Key | What it is |
+|---|---|
+| `call` | Who calls: a contact's id (`judy`, `panam`, `mr_hands`), or their name as the game shows it (`Regina Jones`, or just `Regina`). The caller's lines start with the same word |
+| `lines` | The call's items, as in any scene: lines by the caller and V, choices, `set:`, `sound:` and `go:` |
+| `retry` | Optional: how long a rejected call waits before it rings again, in seconds (5 or more; 60 without it) |
+
+A beat plays it like any scene, with `scene: judy_calls`. On the Storyboard, **+ Step > Phone call** lists everyone who can call V, 64 people on game 2.51; clicking the caller's name above the scene picks someone else, and their lines go with them.
+
+| What happens | How |
+|---|---|
+| The call starts | The phone rings as in the game's own quests. If V is on another call, it waits its turn |
+| V rejects it, or the phone is muted | The quest waits and the call rings again after `retry` seconds. Phantom Liberty's contacts cannot be rejected |
+| A fight breaks out | The caller hangs up, and calls back when it is over |
+| The call ends | After the last line, or at a `go:`, the caller hangs up and the quest goes on |
+
+The caller's lines are voiced like any others, one take each. Their lips do not move to new lines yet. Contacts who call only by voice, and V calling someone, are not in this build. **Not yet tried in the game.**
 
 ### How a line is spoken
 

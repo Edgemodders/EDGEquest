@@ -72,5 +72,11 @@ export const SceneExit = "end";
 /** The scene exit that goes on to a beat, as game scenes name an exit per way out ("whats_this"). */
 export const goExit = (beat: string) => `go_${beat}`;
 
+/** A phone call V rejects leaves its scene by this exit; the quest rings again from it. */
+export const SceneRejected = "rejected";
+/** The interruption scenario a call scene switches on; the quest's scene node has an output for it starting
+ *  and ending, as the game's do (382 of its 393 call scene nodes, 2026-12-16). */
+export const CallInterruption = "Holocall";
+
 /** The position in a journal path of the entry that owns the file: the quest (quests/<type>/<id>). */
 export const QuestFileEntryIndex = 2;

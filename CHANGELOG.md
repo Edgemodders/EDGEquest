@@ -6,6 +6,7 @@ What changed in EDGEquest, newest first. Add a line under **Unreleased** in the 
 
 **New**
 
+- Phone calls: a scene can be a call from one of the game's contacts, with their picture on the phone (`call: judy`, then her lines and V's, with choices). V can reject it, and then it rings again after a minute, or after `retry:` seconds; it also waits for a muted phone, and a fight interrupts it until the fight is over. On the Storyboard, **+ Step > Phone call** lists the 64 people who can call.
 - Storyboard: **▶ F** and **▶ M** beside each voice line play V's female and male takes from EDGEwave, and **▶** someone else's; they are greyed out until there is a take.
 - A line can carry ElevenLabs v3 delivery tags such as `[whispers]`: they are spoken and left out of the subtitle, so `say:` is needed only when the spoken words really differ. The beat page notes when Say's words differ from the subtitle, and Say's tooltip says that Generate speaks Say while it is set.
 - A beat's sound step can play on a thing in the world: `on: "<NodeRef>"`, as most of the game's own quest sounds do. Without it, a sound plays on V, as before. The beat page has an **on** box for it; a value there that is not a NodeRef is not saved, and a name typed without its `#` is offered one.

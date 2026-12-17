@@ -21,6 +21,7 @@ import { writeOnscreens, writeSubtitleMap, writeSubtitles, writeVoiceoverMap } f
 import { assignVoiceIds, readVoiceRecord, takeBackTakes, voiceOverEntries, type StoryLine } from "../voice";
 import { Instances, cr2wJson } from "./wk";
 import { customSoundNames, soundEvents } from "../soundEvents";
+import { findContact, gameContacts, type Contact } from "../calls";
 import { defaultCacheDir } from "../config";
 
 export interface MadeFile {
@@ -114,8 +115,19 @@ export async function makeQuest(project: string, storyFile: string, bridge: Brid
   };
   if (story.places.size && !options.index) result.problems.push({ at: "places", message: "Places are game map markers, found in the quest index, which is not built yet. Build it first (Game Quests view, or the MCP tool quest_index)." });
 
+  // Who calls: the game's own contacts, read from the game once per version.
+  const callers = new Map<string, Contact>();
+  const calls = [...story.scenes.values()].filter((s) => s.call);
+  if (calls.length) {
+    const contacts = await gameContacts(bridge, options.cacheDir ?? defaultCacheDir());
+    for (const s of calls) {
+      const c = findContact(contacts, s.call!, options.index?.journal);
+      if (c) callers.set(s.name, c);
+    }
+  }
+
   // Build everything in memory first, so a problem stops before any file is touched.
-  const phase = await writePhase(story, files, inst, areaOf);
+  const phase = await writePhase(story, files, inst, areaOf, (scene) => callers.get(scene));
   result.problems.push(...phase.problems);
   const journal = await writeJournal(story, files, inst, place);
   for (const m of journal.problems) result.problems.push({ at: "places", message: m });
@@ -126,7 +138,7 @@ export async function makeQuest(project: string, storyFile: string, bridge: Brid
   const vo = voiceOverEntries(project, story, record);
   const voiced = new Map(vo.filter((e) => e.ms).map((e) => [e.stringId, e.ms!]));
   for (const spec of story.scenes.values()) {
-    const s = await writeScene(story, spec, inst, voiced);
+    const s = await writeScene(story, spec, inst, voiced, callers.get(spec.name));
     for (const m of s.problems) result.problems.push({ at: `scenes ${spec.name}`, message: m });
     scenes.push([files.scene(spec.name), s.root]);
     subtitles.push([files.subtitles("en-us", spec.name), await writeSubtitles(s.texts, inst)]);

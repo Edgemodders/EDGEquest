@@ -358,12 +358,35 @@ export function removeOption(text: string, choice: Path, option: string): string
 }
 
 /** Adds a scene with V alone and one line to start from. */
-export function addScene(text: string, name: string, firstLine = "..."): string {
+/** Adds a scene with one line: V's, or a phone call's, whose first line is the caller's. */
+export function addScene(text: string, name: string, firstLine = "...", call?: string): string {
   const doc = parse(text);
   if (!/^[a-z][a-z0-9_]*$/.test(name)) throw new StoryEditError(`The scene name "${name}" must be lower case letters, digits and _, starting with a letter.`);
   if (doc.hasIn(["scenes", name])) throw new StoryEditError(`There is a scene ${name} already.`);
   if (!isMap(doc.get("scenes", true))) doc.set("scenes", new YAMLMap());
-  doc.setIn(["scenes", name], doc.createNode([{ V: firstLine }]));
+  doc.setIn(["scenes", name], doc.createNode(call ? { call, lines: [{ [call]: firstLine }] } : [{ V: firstLine }]));
+  return out(doc);
+}
+
+/** Changes who a phone call is with: the scene's call:, and the speaker of the caller's lines. */
+export function setCall(text: string, scene: string, call: string): string {
+  const doc = parse(text);
+  const spec = doc.getIn(["scenes", scene], true);
+  if (!isMap(spec) || !spec.has("call")) throw new StoryEditError(`The scene ${scene} is not a phone call.`);
+  const to = call.trim(), from = String(spec.get("call"));
+  if (!to || to === "V") throw new StoryEditError("A phone call needs the name of who calls.");
+  const walk = (list: unknown): void => {
+    if (!isSeq(list)) return;
+    for (const it of list.items) {
+      if (!isMap(it)) continue;
+      const choice = it.get("choice", true);
+      if (isMap(choice)) for (const p of choice.items) walk(isMap(p.value) ? p.value.get("then", true) : p.value);
+      const line = it.items.find((p) => keyOf(p) === from);
+      if (line) line.key = new Scalar(to);
+    }
+  };
+  walk(spec.get("lines", true));
+  spec.set("call", to);
   return out(doc);
 }
 

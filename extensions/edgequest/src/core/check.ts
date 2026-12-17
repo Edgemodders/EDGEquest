@@ -425,7 +425,8 @@ export async function checkQuestMod(mod: ModFiles, bridge: BridgeClient | undefi
       for (const n of f.factsSet) gameSets.add(n);
       for (const n of [...f.factsSet, ...f.factsTested]) gameUses.add(n);
     }
-    const writesGame = [...facts.entries()].filter(([n, e]) => e.set && gameUses.has(n)).map(([n]) => n);
+    // A phone call rings, is answered and hung up by facts of the game's own phone: switches, not the story's.
+    const writesGame = [...facts.entries()].filter(([n, e]) => e.set && gameUses.has(n) && !PhoneFact.test(n)).map(([n]) => n);
     if (writesGame.length) add("warning", "writes-game-fact", `The mod sets ${writesGame.length} of the game's own fact${writesGame.length === 1 ? "" : "s"}: ${writesGame.join(", ")}. That changes the base game's story and stays in the save, also after the mod is removed.`);
     const neverSet = [...facts.entries()].filter(([n, e]) => e.tested && !e.set && !gameSets.has(n)).map(([n]) => n);
     if (neverSet.length) add("info", "fact-never-set", `${neverSet.length} fact${neverSet.length === 1 ? " is" : "s are"} tested but set by neither this mod nor the game's quest and phase files: ${neverSet.join(", ")}. A game scene, a script or another mod may set ${neverSet.length === 1 ? "it" : "them"} (scenes and scripts are not searched yet); if nothing does, the wait never ends.`);
@@ -434,6 +435,8 @@ export async function checkQuestMod(mod: ModFiles, bridge: BridgeClient | undefi
 
   return { findings: findings.sort((a, b) => order(a.level) - order(b.level)), read };
 }
+
+const PhoneFact = /^holo_.+_calls_v_(start_activate|start_done|end_activate|end_done|rejectable|rejected)$/;
 
 const order = (l: Level) => (l === "error" ? 0 : l === "warning" ? 1 : 2);
 

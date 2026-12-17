@@ -44,8 +44,9 @@ The server needs REDbridge.exe and the game folder. It looks for them in order: 
 | `quest_describe` | A `.quest` or `.questphase` in plain words: every step in reading order, with where it leads, and the facts, journal entries, scenes and phases it uses. Also a story file |
 | `quest_scene` | A `.scene` in plain words: who is in it, each line with its speaker and text, each choice with its options and where each leads |
 | `quest_check` | Checks a quest mod's files against each other and the game, in plain words |
+| `quest_contacts` | Who can call V on the phone: the game's contacts, with the id a story's phone call names |
 | `quest_new` | Starts a quest in a WolvenKit project: writes its story file (`<id>.quest.yaml`) from the template or from text you give |
-| `quest_edit` | Changes a story file in story words: beats, what follows a beat, a choice's beat, an option's kind (yellow, white, lifepath, check, payment), steps, lines, sounds and music |
+| `quest_edit` | Changes a story file in story words: phone calls, beats, what follows a beat, a choice's beat, an option's kind (yellow, white, lifepath, check, payment), steps, lines, sounds and music |
 | `quest_make` | Makes the quest's game files from its story file (phase, journal, scenes, texts, `.archive.xl`) and checks them |
 | `quest_checklist` | What is left for the modder: the stand-ins in a quest, with the EDGE tool that can do each |
 | `quest_voice` | A story's spoken lines with how each is spoken and its take's status in EDGEwave |

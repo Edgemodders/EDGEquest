@@ -1,18 +1,21 @@
-// Writes a story scene as a .scene with V alone: lines in sections, choices, and facts set through quest
-// nodes inside the scene. Shapes follow the game's smallest scenes with V alone (studied 2026-10-21, see
+// Writes a story scene as a .scene, with V alone or as a phone call: lines in sections, choices, and facts
+// set through quest nodes inside the scene. Shapes follow the game's smallest scenes with V alone (studied 2026-10-21, see
 // docs/design/formats.md). Lines are unvoiced: their text comes from the mod's subtitle file, keyed by
 // the line's locstring id, and is also kept in the scene's own text store.
 
 import type { Json } from "../graph";
 import { Attributes, Lifepaths, mainOption, type ChoiceOption, type SceneItem, type SceneSpec, type Story } from "../story";
-import { Instances, cname, handle, nodeRef, stableId, tweakId } from "./wk";
+import { Instances, cname, handle, nodeRef, resource, stableId, tweakId } from "./wk";
 import { GraphBuilder } from "./phase";
-import { SceneEntry, SceneExit, goExit } from "./layout";
+import type { Contact } from "../calls";
+import { CallInterruption, SceneEntry, SceneExit, SceneRejected, goExit } from "./layout";
 import { lineKey, subtitleText } from "../voice";
 
 
 const NoId = 4294967295;
-const V = 0; // V's actor id when alone; performer id = actorId * 256 + 1
+/** The caller speaks with a lip sync set listed, as all 391 callers in the game's scenes do: a speaker without
+ *  one crashed the game in REDnode's tests. No line plays a clip from it, so whose it is does not matter. */
+const CallerLipsync = "base\\localization\\en-us\\lipsync\\base\\quest\\side_quests\\sq026\\scenes\\sq026_09_holocall_judy\\judy.anims";
 /** V's voice tag, as the game's scenes with V give it. */
 const VVoiceTag = "1103967280742240864";
 
@@ -45,6 +48,8 @@ interface Node {
   next: { id: number; ordinal: number }[];
   /** A choice's per-option targets. */
   options?: { id: number; ordinal: number }[][];
+  /** Output sockets given whole, for the nodes that ring and hang up a call. */
+  sockets?: Json[];
   /** Input ordinal for a link into this node: 1 for quest nodes (0 is the cut socket), else 0. */
   inOrdinal: number;
 }
@@ -81,9 +86,11 @@ async function optionKind(o: ChoiceOption, inst: Instances): Promise<Json> {
 }
 
 /** `voiced`: a voiced line's length in ms by its locstring id; such a line lasts as long as its take. */
-export async function writeScene(story: Story, spec: SceneSpec, inst: Instances, voiced?: Map<string, number>): Promise<WrittenScene> {
+export async function writeScene(story: Story, spec: SceneSpec, inst: Instances, voiced?: Map<string, number>, caller?: Contact): Promise<WrittenScene> {
   const problems: string[] = [];
-  if (spec.call) problems.push(`The scene "${spec.name}" is a phone call. Phone calls come in the next build; for now a scene has V alone.`);
+  // Performer id = actorId * 256 + 1. V comes after the scene's own actors: 0 alone, 1 on the phone.
+  const V = caller ? 1 : 0, Caller = 0;
+  if (spec.call && !caller) problems.push(`The scene "${spec.name}" is a phone call with ${spec.call}, who is not one of the game's contacts that can call V. The Storyboard's Phone call step lists them all, as does the MCP tool quest_contacts: judy, panam, reggie (Regina Jones), mr_hands and others.`);
 
   const key = (s: string) => stableId(`edgequest/${story.id}/${spec.name}/${s}`);
   const nodes: Node[] = [];
@@ -96,6 +103,17 @@ export async function writeScene(story: Story, spec: SceneSpec, inst: Instances,
   const lines: Json[] = [], options: Json[] = [], texts: SceneText[] = [];
   const eventSymbols: Json[] = [];
   const qb = new GraphBuilder(inst);
+  /** A quest node inside the scene: its input, and an output socket per name. */
+  const questNode = async (type: string, fields: Json, outs = ["Out"]): Promise<Node> => {
+    const id = nextNode++;
+    const q = await qb.node(type, fields, ["In"], outs);
+    q.node.data.id = id;
+    const n: Node = { id, inOrdinal: 1, next: [], data: await inst.make("scnQuestNode", { ffStrategy: "automatic", isockMappings: [cname("CutDestination"), cname("In")], nodeId: nodeId(id), osockMappings: outs.map(cname), questNode: q.node }) };
+    nodes.push(n);
+    return n;
+  };
+  const setFact = async (factName: string, value: number, add = false) =>
+    questNode("questFactsDBManagerNodeDefinition", { type: handle(await inst.make("questSetVar_NodeType", { factName, value, setExactValue: add ? 0 : 1 })) });
 
   const start: Node = { id: 1, data: await inst.make("scnStartNode", { ffStrategy: "automatic", nodeId: nodeId(1) }), next: [], inOrdinal: 0 };
   const end: Node = { id: 2, data: await inst.make("scnEndNode", { ffStrategy: "automatic", nodeId: nodeId(2), type: "Terminating" }), next: [], inOrdinal: 0 };
@@ -114,6 +132,92 @@ export async function writeScene(story: Story, spec: SceneSpec, inst: Instances,
   // A go: ends the scene at its own end node, one per beat, with an exit named for it (game scenes name an
   // exit per way out). The quest's scene node has an output per exit.
   const goEnds = new Map<string, Node>();
+
+  // On the phone, what goes to a beat meets at a hub first, so the call is hung up once for that way out.
+  const goInto = new Map<string, Node>();
+  const hub = async (): Promise<Node> => {
+    const id = nextNode++;
+    const n: Node = { id, inOrdinal: 0, next: [], data: await inst.make("scnHubNode", { ffStrategy: "automatic", nodeId: nodeId(id) }) };
+    nodes.push(n);
+    return n;
+  };
+
+  // ---- a phone call, as the game's own call scenes make one (sts_ep1_13_holocall_debrief.scene and 381
+  // others, read 2026-12-16). The contact's phase does the ringing, the picture and the hanging up.
+  const factIs = async (factName: string, comparisonType: string, value: number) =>
+    handle(await inst.make("questFactsDBCondition", { type: handle(await inst.make("questVarComparison_ConditionType", { comparisonType, factName, value })) }));
+  const seconds = async (n: number) =>
+    questNode("questPauseConditionNodeDefinition", { condition: handle(await inst.make("questTimeCondition", { type: handle(await inst.make("questRealtimeDelay_ConditionType", { hours: 0, minutes: 0, seconds: n, miliseconds: 0 })) })) });
+  /** Combat, a chase or a cutscene interrupts a call: the quest's scene node hears it through this scenario. */
+  const interruption = async (on: boolean): Promise<Node> => {
+    const id = nextNode++;
+    const toggle = async (scenario: number, enable: number) => handle(await inst.make("scnOverrideInterruptionScenario_InterruptionOperation", {
+      scenarioId: { $type: "scnInterruptionScenarioId", id: scenario }, scenarioOperations: [handle(await inst.make("scnToggleScenario_InterruptionScenarioOperation", { enable }))],
+    }));
+    const n: Node = {
+      id, inOrdinal: 0, next: [],
+      data: await inst.make("scnInterruptManagerNode", {
+        ffStrategy: "automatic", nodeId: nodeId(id),
+        interruptionOperations: [await toggle(2, on ? 1 : 0), await toggle(0, 0), ...(on ? [handle(await inst.make("scnToggleInterruption_InterruptionOperation", { enable: 0 }))] : [])],
+      }),
+    };
+    nodes.push(n);
+    return n;
+  };
+  let rejectedEnd: Node | undefined;
+  /** Rings until V answers or rejects. Returns the first node, and the node the lines follow. */
+  const ring = async (c: Contact): Promise<{ first: Node; answered: Node }> => {
+    const f = (s: string) => `holo_${c.fact}_calls_v_${s}`;
+    const first = await setFact(f("start_activate"), 1);
+    let from = first;
+    if (c.rejectable) {
+      const can = await setFact(f("rejectable"), 1);
+      link([{ node: first }], can);
+      from = can;
+      const no = await questNode("questPauseConditionNodeDefinition", { condition: await factIs(f("rejected"), "Greater", 0) });
+      const clear = await setFact(f("rejected"), 0);
+      const id = nextNode++;
+      rejectedEnd = { id, inOrdinal: 0, next: [], data: await inst.make("scnEndNode", { ffStrategy: "automatic", nodeId: nodeId(id), type: "Terminating" }) };
+      nodes.push(rejectedEnd);
+      link([{ node: from }], no);
+      link([{ node: no }], clear);
+      link([{ node: clear }], rejectedEnd);
+    }
+    const yes = await questNode("questPauseConditionNodeDefinition", { condition: await factIs(f("start_done"), "Greater", 0) });
+    link([{ node: from }], yes);
+    // The contact's phase drops a call it could not start (another call, a locked moment): asked again every
+    // few seconds until it is answered, as the game's scenes do.
+    const open = async () => handle(await inst.make("questContentCondition", { type: handle(await inst.make("questContentLock_ConditionType", { isContentBlocked: 0 })) }));
+    const wait = await seconds(2);
+    const idle = await questNode("questPauseConditionNodeDefinition", {
+      condition: handle(await inst.make("questLogicalCondition", {
+        operation: "AND", conditions: [await factIs("holo_setup_active", "Less", 1), await factIs("holo_setup_started", "Less", 1), await factIs(f("start_activate"), "Less", 1), await open()],
+      })),
+    });
+    const settle = await seconds(2);
+    const check = await questNode("questConditionNodeDefinition", { condition: await open() }, ["True", "False"]);
+    const again = await setFact(f("start_activate"), 1);
+    const back = await hub();
+    link([{ node: from }], wait);
+    link([{ node: wait }], idle);
+    link([{ node: idle }], settle);
+    link([{ node: settle }], check);
+    check.sockets = [out(0, 0, [{ id: again.id, ordinal: 1 }]), out(0, 1, [{ id: back.id, ordinal: 0 }])];
+    link([{ node: again }], back);
+    link([{ node: back }], wait);
+    // Answered: that loop stops, the fact is cleared, and the lines start.
+    const cutId = nextNode++;
+    const clear = await setFact(f("start_done"), 0);
+    const cut: Node = {
+      id: cutId, inOrdinal: 0, next: [], data: await inst.make("scnCutControlNode", { ffStrategy: "automatic", nodeId: nodeId(cutId) }),
+      sockets: [out(0, 0, [{ id: clear.id, ordinal: 1 }]), out(1, 0, [wait, idle, settle].map((n) => ({ id: n.id, ordinal: 0 })))],
+    };
+    nodes.push(cut);
+    link([{ node: yes }], cut);
+    const on = await interruption(true);
+    link([{ node: clear }], on);
+    return { first, answered: on };
+  };
 
   const layoutItems = async (items: SceneItem[], ends: Ends, path: string): Promise<Ends> => {
     let i = 0;
@@ -139,9 +243,11 @@ export async function writeScene(story: Story, spec: SceneSpec, inst: Instances,
           const l = item as Extract<SceneItem, { kind: "line" }>;
           const itemId = lineId();
           const ruid = lineKey(story, spec.name, `${path}/${i}`, l.voice?.id); // the same id sceneLines gives
+          const onPhone = !!caller && l.speaker !== "V";
+          const speaker = onPhone ? Caller : V;
           lines.push({
-            $type: "scnscreenplayDialogLine", addressee: { $type: "scnActorId", id: V }, femaleLipsyncAnimationName: cname(""), maleLipsyncAnimationName: cname(""),
-            itemId: { $type: "scnscreenplayItemId", id: itemId }, locstringId: { $type: "scnlocLocstringId", ruid }, speaker: { $type: "scnActorId", id: V },
+            $type: "scnscreenplayDialogLine", addressee: { $type: "scnActorId", id: caller ? (onPhone ? V : Caller) : V }, femaleLipsyncAnimationName: cname(""), maleLipsyncAnimationName: cname(""),
+            itemId: { $type: "scnscreenplayItemId", id: itemId }, locstringId: { $type: "scnlocLocstringId", ruid }, speaker: { $type: "scnActorId", id: speaker },
             usage: { $type: "scnscreenplayLineUsage", playerGenderMask: { $type: "scnGenderMask", mask: 3 } },
           });
           // Delivery tags ([whispers]) are spoken, never shown.
@@ -156,7 +262,7 @@ export async function writeScene(story: Story, spec: SceneSpec, inst: Instances,
             additionalSpeakers: { $type: "scnAdditionalSpeakers", executionTag: 0, role: "Full", speakers: [] },
             duration: ms, executionTagFlags: 0, id: { $type: "scnSceneEventId", id: eventId }, scalingData: null,
             screenplayLineId: { $type: "scnscreenplayItemId", id: itemId }, startTime: t, type: "0", visualStyle: "regular",
-            voParams: { $type: "scnDialogLineVoParams", alwaysUseBrainGender: 0, customVoEvent: cname(""), disableHeadMovement: 0, ignoreSpeakerIncapacitation: 0, isHolocallSpeaker: 0, voContext: "Vo_Context_Quest", voExpression: "Vo_Expression_Spoken" },
+            voParams: { $type: "scnDialogLineVoParams", alwaysUseBrainGender: 0, customVoEvent: cname(""), disableHeadMovement: 0, ignoreSpeakerIncapacitation: 0, isHolocallSpeaker: onPhone ? 1 : 0, voContext: "Vo_Context_Quest", voExpression: onPhone ? "Vo_Expression_Phone" : "Vo_Expression_Spoken" },
           }));
           eventSymbols.push({ $type: "scnSceneEventSymbol", editorEventId: String(268435456 + eventSymbols.length), originNodeId: nodeId(id), sceneEventIds: [{ $type: "scnSceneEventId", id: eventId }] });
           t += ms;
@@ -165,7 +271,7 @@ export async function writeScene(story: Story, spec: SceneSpec, inst: Instances,
         const n: Node = {
           id, inOrdinal: 0, next: [],
           data: await inst.make("scnSectionNode", {
-            actorBehaviors: [{ $type: "scnSectionInternalsActorBehavior", actorId: { $type: "scnActorId", id: V }, behaviorMode: "OnlyIfAlive" }],
+            actorBehaviors: (caller ? [Caller, V] : [V]).map((a) => ({ $type: "scnSectionInternalsActorBehavior", actorId: { $type: "scnActorId", id: a }, behaviorMode: "OnlyIfAlive" })),
             events, ffStrategy: "automatic", isFocusClue: 0, nodeId: nodeId(id), sectionDuration: { $type: "scnSceneTime", stu: t + 1 },
           }),
         };
@@ -173,12 +279,7 @@ export async function writeScene(story: Story, spec: SceneSpec, inst: Instances,
         link(ends, n);
         ends = [{ node: n }];
       } else if (it.kind === "set") {
-        const id = nextNode++;
-        const type = handle(await inst.make("questSetVar_NodeType", { factName: it.fact, value: it.value, setExactValue: it.add ? 0 : 1 }));
-        const q = await qb.node("questFactsDBManagerNodeDefinition", { type }, ["In"], ["Out"]);
-        q.node.data.id = id;
-        const n: Node = { id, inOrdinal: 1, next: [], data: await inst.make("scnQuestNode", { ffStrategy: "automatic", isockMappings: [cname("CutDestination"), cname("In")], nodeId: nodeId(id), osockMappings: [cname("Out")], questNode: q.node }) };
-        nodes.push(n);
+        const n = await setFact(it.fact, it.value, it.add);
         link(ends, n);
         ends = [{ node: n }];
         i++;
@@ -189,8 +290,9 @@ export async function writeScene(story: Story, spec: SceneSpec, inst: Instances,
           e = { id, inOrdinal: 0, next: [], data: await inst.make("scnEndNode", { ffStrategy: "automatic", nodeId: nodeId(id), type: "Terminating" }) };
           nodes.push(e);
           goEnds.set(it.beat, e);
+          goInto.set(it.beat, caller ? await hub() : e);
         }
-        link(ends, e);
+        link(ends, goInto.get(it.beat)!);
         ends = [];
         i++;
       } else if (it.kind === "choice") {
@@ -221,15 +323,37 @@ export async function writeScene(story: Story, spec: SceneSpec, inst: Instances,
     }
     return ends;
   };
-  const ends = await layoutItems(spec.items, [{ node: start }], "main");
-  link(ends, end);
+  const call = caller ? await ring(caller) : undefined;
+  if (call) link([{ node: start }], call.first);
+  const ends = await layoutItems(spec.items, call ? [{ node: call.answered }] : [{ node: start }], "main");
+  // A call is hung up on every way out: the contact's phase puts the phone away and says when it has.
+  const leave = async (exit: Node): Promise<Node> => {
+    if (!caller) return exit;
+    const off = await interruption(false);
+    const bye = await setFact(`holo_${caller.fact}_calls_v_end_activate`, 1);
+    const gone = await questNode("questPauseConditionNodeDefinition", { condition: await factIs(`holo_${caller.fact}_calls_v_end_done`, "Greater", 0) });
+    const clear = await setFact(`holo_${caller.fact}_calls_v_end_done`, 0);
+    link([{ node: off }], bye);
+    link([{ node: bye }], gone);
+    link([{ node: gone }], clear);
+    link([{ node: clear }], exit);
+    return off;
+  };
+  const hangUp = await leave(end);
+  link(ends, hangUp);
+  for (const [beat, e] of goEnds) {
+    const into = goInto.get(beat)!;
+    if (caller) link([{ node: into }], await leave(e));
+  }
   if (!spec.items.length) problems.push(`The scene "${spec.name}" has no lines.`);
 
   const graph = nodes.map((n) => {
     const sockets: Json[] = [];
-    if (n.options) {
+    if (n.sockets) sockets.push(...n.sockets);
+    else if (n.options) {
       n.options.forEach((to, j) => sockets.push(out(0, j, to)));
-      for (let k = 1; k <= 6; k++) sockets.push(out(k, 0, []));
+      // On the phone, a choice with no option V can pick hangs up (socket 4), as the game's calls do.
+      for (let k = 1; k <= 6; k++) sockets.push(out(k, 0, caller && k === 4 ? [{ id: hangUp.id, ordinal: hangUp.inOrdinal }] : []));
     } else if (n.data.$type === "scnSectionNode") sockets.push(out(0, 0, n.next), out(1, 0, []));
     else if (n.data.$type !== "scnEndNode") sockets.push(out(0, 0, n.next));
     return handle({ ...n.data, outputSockets: sockets });
@@ -250,28 +374,55 @@ export async function writeScene(story: Story, spec: SceneSpec, inst: Instances,
     voicetagId: { $type: "scnVoicetagId", id: VVoiceTag },
   });
 
+  const actor = caller && await inst.make("scnActorDef", {
+    acquisitionPlan: "spawnSet", actorId: { $type: "scnActorId", id: Caller }, actorName: spec.call,
+    spawnSetParams: { $type: "scnSpawnSetParams", entryName: cname(caller.entry), forceMaxVisibility: 1, reference: nodeRef(caller.node) },
+    lipsyncAnimSet: { $type: "scnLipsyncAnimSetSRRefId", id: 0 }, voicetagId: { $type: "scnVoicetagId", id: caller.voiceTag },
+  });
+
   // The game's default: the scene pauses when speakers are more than 6 m apart and goes on under 5 m.
-  const interruption = await inst.make("scnInterruptionScenario", {
+  const tooFar = await inst.make("scnInterruptionScenario", {
     enabled: 1, id: { $type: "scnInterruptionScenarioId", id: 0 }, name: cname("Default"), playInterruptLine: 1, playingLinesBehavior: "Default", talkOnReturn: 1,
     interruptConditions: [handle(await inst.make("scnCheckSpeakersDistanceInterruptCondition", { params: { $type: "scnCheckSpeakersDistanceInterruptConditionParams", comparisonType: "Greater", distance: 6 } }))],
     returnConditions: [handle(await inst.make("scnCheckSpeakersDistanceReturnCondition", { params: { $type: "scnCheckSpeakersDistanceReturnConditionParams", comparisonType: "Less", distance: 5 } }))],
   });
 
+  // A call's own: something interrupts it, and it goes on once that is over. The facts are the game's own.
+  const varIs = async (factName: string, comparisonType: string, value: number) => handle(await inst.make("scnVarComparison_FactConditionType", {
+    params: { $type: "scnVarComparison_FactConditionTypeParams", comparisonType, factName: cname(factName), value },
+  }));
+  const called = caller && await inst.make("scnInterruptionScenario", {
+    enabled: 0, id: { $type: "scnInterruptionScenarioId", id: 2 }, name: cname(CallInterruption), playInterruptLine: 1, playingLinesBehavior: "Holocall", queueName: cname("holocall_queue"), talkOnReturn: 0,
+    interruptConditions: [handle(await inst.make("scnCheckFactInterruptCondition", { params: { $type: "scnCheckFactInterruptConditionParams", factCondition: await varIs("holo_interrupt_call", "Greater", 0) } }))],
+    returnConditions: [handle(await inst.make("scnCheckFactReturnCondition", { params: { $type: "scnCheckFactReturnConditionParams", factCondition: await varIs("holo_interrupt_call", "Less", 1) } }))],
+    postInterruptSignalFactCondition: await varIs("holo_setup_ended", "Greater", 0),
+    postReturnSignalFactCondition: await varIs("holo_setup_started", "Greater", 0),
+  });
+
   const root = await inst.make("scnSceneResource", {
     cookingPlatform: "PLATFORM_PC",
-    actors: [],
+    actors: actor ? [actor] : [],
     playerActors: [player],
-    interruptionScenarios: [interruption],
-    sceneGraph: handle(await inst.make("scnSceneGraph", { graph, startNodes: [nodeId(1)], endNodes: [nodeId(2), ...[...goEnds.values()].map((n) => nodeId(n.id))] })),
+    interruptionScenarios: [tooFar, ...(called ? [called] : [])],
+    ...(caller ? {
+      resouresReferences: await inst.make("scnSRRefCollection", {
+        lipsyncAnimSets: [{ $type: "scnLipsyncAnimSetSRRef", asyncRefLipsyncAnimSet: resource(CallerLipsync), lipsyncAnimSet: resource("") }],
+      }),
+    } : {}),
+    sceneGraph: handle(await inst.make("scnSceneGraph", { graph, startNodes: [nodeId(1)], endNodes: [nodeId(2), ...[...goEnds.values(), ...(rejectedEnd ? [rejectedEnd] : [])].map((n) => nodeId(n.id))] })),
     entryPoints: [{ $type: "scnEntryPoint", name: cname(SceneEntry), nodeId: nodeId(1) }],
     exitPoints: [
       { $type: "scnExitPoint", name: cname(SceneExit), nodeId: nodeId(2) },
       ...[...goEnds].map(([beat, n]) => ({ $type: "scnExitPoint", name: cname(goExit(beat)), nodeId: nodeId(n.id) })),
+      ...(rejectedEnd ? [{ $type: "scnExitPoint", name: cname(SceneRejected), nodeId: nodeId(rejectedEnd.id) }] : []),
     ],
     screenplayStore: await inst.make("scnscreenplayStore", { lines, options }),
     locStore: await inst.make("scnlocLocStoreEmbedded", { vdEntries: vd, vpEntries: vp }),
     debugSymbols: await inst.make("scnDebugSymbols", {
-      performersDebugSymbols: [{
+      performersDebugSymbols: [...(caller ? [{
+        $type: "scnPerformerSymbol", editorPerformerId: key("performer/caller"), performerId: { $type: "scnPerformerId", id: Caller * 256 + 1 },
+        entityRef: { $type: "gameEntityReference", dynamicEntityUniqueName: cname(""), names: [cname(caller.entry)], reference: nodeRef(caller.node), sceneActorContextName: cname(""), slotName: cname(""), type: "EntityRef" },
+      }] : []), {
         $type: "scnPerformerSymbol", editorPerformerId: key("performer/V"), performerId: { $type: "scnPerformerId", id: V * 256 + 1 },
         entityRef: { $type: "gameEntityReference", dynamicEntityUniqueName: cname(""), names: [], reference: nodeRef("#player"), sceneActorContextName: cname(""), slotName: cname(""), type: "EntityRef" },
       }],

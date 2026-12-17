@@ -3,7 +3,7 @@
 // to, labelled with that choice. The VS Code Storyboard draws this; quest_describe gives it in words.
 
 import * as path from "path";
-import { alwaysGoes, mainOption, optionItemsPath, optionTag, readStory, storyChecklist, type Beat, type SceneItem, type Story, type StoryStep } from "./story";
+import { DefaultRetry, alwaysGoes, mainOption, optionItemsPath, optionTag, readStory, storyChecklist, type Beat, type SceneItem, type Story, type StoryStep } from "./story";
 import type { ChecklistItem } from "./checklist";
 import { readVoiceRecord, sceneItemsPath, sceneLines, spokenDiffers, takeFiles, takeStatus, type StoryLine, type TakeStatus } from "./voice";
 
@@ -146,7 +146,7 @@ export interface BoardModel {
     next?: string; follows?: string;
     /** Every step, in words; those after a scene whose every way out goes elsewhere never happen. */
     steps: { words: string; index: number; first: boolean; last: boolean; never: boolean; sound?: { kind: "music" | "sound"; event: string; on?: string } }[];
-    scenes: { name: string; call?: string; speakers: string[]; rows: BoardRow[]; lines: number }[];
+    scenes: { name: string; call?: string; retry?: number; speakers: string[]; rows: BoardRow[]; lines: number }[];
   }>;
   beatNames: { name: string; objective: string }[];
   checklist: { do: string; done: boolean; tool?: string }[];
@@ -256,8 +256,8 @@ export function boardModel(text: string, file: string): BoardModel {
     beats[b.name] = {
       name: b.name, objective: b.objective, marker: b.marker, next: b.next, follows: story.beats[i + 1]?.name, steps,
       scenes: scenes.map((s) => {
-        const call = story.scenes.get(s)?.call;
-        return { name: s, call, speakers: call ? ["V", call] : ["V"], ...sceneRows(story, s, record) };
+        const spec = story.scenes.get(s), call = spec?.call;
+        return { name: s, call, ...(call ? { retry: spec!.retry ?? DefaultRetry } : {}), speakers: call ? ["V", call] : ["V"], ...sceneRows(story, s, record) };
       }),
     };
   });

@@ -5,7 +5,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
-import { readStory, BridgeClient, SharedBridge, type BridgeRequester, buildIndex, checkMarkdown, checkQuestMod, defaultCacheDir, modFromArchive, modFromFolder, findQuests, isGameFolder, isIndexCurrent, listGameFiles, loadIndex, resolveBridge, resolveGame, writeSpeakingFiles, type GameChoice, type QuestIndex, type SpeakingRequest, type SpeakingResult } from "./core";
+import { readStory, contactName, gameContacts, BridgeClient, SharedBridge, type BridgeRequester, buildIndex, checkMarkdown, checkQuestMod, defaultCacheDir, modFromArchive, modFromFolder, findQuests, isGameFolder, isIndexCurrent, listGameFiles, loadIndex, resolveBridge, resolveGame, writeSpeakingFiles, type GameChoice, type QuestIndex, type SpeakingRequest, type SpeakingResult } from "./core";
 import { isStoryFile, madeFiles, QuestMaker } from "./making";
 import { newQuest, ProjectTree } from "./projectTree";
 import { openRaw, QuestPages } from "./questPage";
@@ -319,7 +319,10 @@ export function activate(context: vscode.ExtensionContext): EDGEquestApi {
       if (file) await vscode.env.clipboard.writeText(file);
     }),
     vscode.workspace.onDidChangeWorkspaceFolders(refreshProjects),
-    vscode.window.registerCustomEditorProvider(StoryboardEditor.viewType, new StoryboardEditor(context, log), { webviewOptions: { retainContextWhenHidden: true } }),
+    vscode.window.registerCustomEditorProvider(StoryboardEditor.viewType, new StoryboardEditor(context, log, async () => {
+      const contacts = await gameContacts(await bridgeNow(), cacheDir);
+      return contacts.map((c) => ({ id: c.id, name: contactName(c, index?.journal), rejectable: c.rejectable })).sort((a, b) => a.name.localeCompare(b.name));
+    }), { webviewOptions: { retainContextWhenHidden: true } }),
     vscode.workspace.onDidSaveTextDocument((doc) => {
       if (isStoryFile(doc.uri) && vscode.workspace.getConfiguration("edgequest").get<boolean>("makeOnSave", true)) void maker.make(doc.uri);
     }),

@@ -227,7 +227,7 @@
         <span class="grow">${s.sound ? `${s.sound.kind === "music" ? "♫" : "♪"} ${s.sound.kind} ${soundLink(s.sound.kind, s.sound.event, ["beats", b.name, "steps", s.index])}${s.sound.kind === "sound" ? soundOn(s.sound.on, ["beats", b.name, "steps", s.index]) : ""}` : esc(s.words)}</span>${tools({ up: !s.first, down: !s.last, attrs: `data-beat="${esc(b.name)}" data-step="${s.index}"`, act: "step" })}</li>`).join("");
     const scenes = b.scenes.map((s) => {
       const rows = s.rows.map((r) => row(r, s)).join("");
-      return `<h3>💬 ${esc(s.name)}${s.call ? ` <span class="muted">phone call with ${esc(s.call)}</span>` : ""}${s.lines ? `<button class="small" data-act="generate" data-scene="${esc(s.name)}" title="Opens EDGEwave's Voice Lines tab with this scene's ${plural(s.lines, "line")}. Nothing is generated until you press Generate there.">Open Voice Lines</button>` : ""}</h3>${rows}`;
+      return `<h3>💬 ${esc(s.name)}${s.call ? ` <span class="muted">phone call with <a data-act="caller" data-scene="${esc(s.name)}" title="Pick someone else to call V; their lines go with them">${esc(s.call)}</a>, rings again after ${s.retry} s when V rejects it</span>` : ""}${s.lines ? `<button class="small" data-act="generate" data-scene="${esc(s.name)}" title="Opens EDGEwave's Voice Lines tab with this scene's ${plural(s.lines, "line")}. Nothing is generated until you press Generate there.">Open Voice Lines</button>` : ""}</h3>${rows}`;
     }).join("");
     return `<section class="beat">
       <h2>${esc(b.objective)}</h2>
@@ -374,6 +374,7 @@
     } else if (act === "addOption") post({ type: "addOption", choice: JSON.parse(t.dataset.choice) });
     else if (act === "addStep") post({ type: "addStep", beat: t.dataset.beat });
     else if (act === "addSound") post({ type: "addSound", list: JSON.parse(t.dataset.list), index: Number(t.dataset.index) });
+    else if (act === "caller") post({ type: "caller", scene: t.dataset.scene });
     else if (act === "editSound") post({ type: "editSound", at: JSON.parse(t.dataset.at), kind: t.dataset.kind, event: t.dataset.event });
     else if (act?.startsWith("step-")) {
       const beat = t.dataset.beat, index = Number(t.dataset.step);

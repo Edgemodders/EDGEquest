@@ -34,6 +34,23 @@ try {
 
   const files = await core.listGameFiles(bridge, ".quest", ".questphase");
   check(files.length > 4000, "quest and phase files", String(files.length));
+  const contactsDir = fs.mkdtempSync(path.join(os.tmpdir(), "edgequest-contacts-"));
+  try {
+    const contacts = await core.gameContacts(bridge, contactsDir);
+    const c = (id) => contacts.find((x) => x.id === id);
+    check(contacts.length > 55 && c("judy")?.node === "#judy_holo" && c("reggie")?.rejectable && c("reed")?.rejectable === false && core.loadContacts(contactsDir)?.contacts.length === contacts.length, "who can call V, from the game", `${contacts.length} contacts`);
+    fs.writeFileSync(path.join(contactsDir, "t.cpmodproj"), "<Project />");
+    const file = path.join(contactsDir, "a_call.quest.yaml");
+    fs.writeFileSync(file, "quest: A Call\nid: a_call\nauthor: test\nbeats:\n  one:\n    objective: Answer\n    steps: [ { scene: hello }, done ]\n  two:\n    objective: Elsewhere\n    steps: [ failed ]\nscenes:\n  hello:\n    call: judy\n    retry: 30\n    lines:\n      - judy: Hey V.\n      - choice:\n          Hi.: [ { judy: Good. } ]\n          Bye.: [ { V: Bye. }, { go: two } ]\n");
+    const made = await core.makeQuest(contactsDir, file, bridge, { cacheDir: contactsDir });
+    const back = async (f) => JSON.parse((await bridge.fileToJson(path.join(contactsDir, "source", "archive", "mod", "test", "a_call", f))).json);
+    const scene = core.sceneMarkdown("hello", core.readScene(await back("scenes/hello.scene"))), phase = core.questMarkdown("a_call", core.readQuestFile(await back("a_call.questphase")));
+    check(!made.problems.length && !made.findings.some((f) => f.level !== "info") && /judy \(to Player\): Hey V\./.test(scene) && /Player \(to judy\): Bye\./.test(scene) && /rejected \(7\)/.test(scene) && (scene.match(/end_done > 0/g) ?? []).length === 2,
+      "a phone call is made and reads back: it rings, V can reject it, and each way out hangs up", made.problems.concat(made.findings.filter((f) => f.level !== "info")).map((x) => x.message).join(" | "));
+    check(/If phone muted/.test(phase) && /Wait until 30 seconds pass/.test(phase) && /rejected → \d+/.test(phase) && /Holocall INT → \d+, Holocall RET → \d+/.test(phase), "the quest rings again after a rejected or muted call, and around a fight");
+  } finally {
+    fs.rmSync(contactsDir, { recursive: true, force: true });
+  }
   const scenes = await core.listGameFiles(bridge, ".scene");
   check(scenes.length > 8000 && scenes.includes("base\\quest\\holocalls\\judy\\judy_holocall.scene"), "every scene, past the 5,000 files a search gives", String(scenes.length));
 
