@@ -101,3 +101,4 @@ button.play.on { background: var(--vscode-button-background); color: var(--vscod
 /* Information, not a warning: say: speaks other words than the subtitle. */
 .row.line .note { margin: .1em 0 .1em 6.6em; font-size: .88em; color: var(--vscode-descriptionForeground); font-style: italic; }
 input.on { width: 16em; font-family: var(--vscode-editor-font-family); font-size: .92em; }
+.beat ul.left { margin: .2em 0 .8em; padding-left: 1.3em; } .beat ul.left li { margin: .25em 0; } .beat ul.left li.serious { color: var(--vscode-charts-yellow, #fcee0a); }

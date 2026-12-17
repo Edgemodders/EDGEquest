@@ -5,7 +5,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
-import { readStory, contactName, gameContacts, BridgeClient, SharedBridge, type BridgeRequester, buildIndex, checkMarkdown, checkQuestMod, defaultCacheDir, modFromArchive, modFromFolder, findQuests, isGameFolder, isIndexCurrent, listGameFiles, loadIndex, resolveBridge, resolveGame, writeSpeakingFiles, type GameChoice, type QuestIndex, type SpeakingRequest, type SpeakingResult } from "./core";
+import { addCopy, addStep, copyName, copyWords, readGameScene, storyFilesIn, readStory, contactName, gameContacts, BridgeClient, SharedBridge, type BridgeRequester, buildIndex, checkMarkdown, checkQuestMod, defaultCacheDir, modFromArchive, modFromFolder, findQuests, isGameFolder, isIndexCurrent, listGameFiles, loadIndex, resolveBridge, resolveGame, writeSpeakingFiles, type GameChoice, type QuestIndex, type SpeakingRequest, type SpeakingResult } from "./core";
 import { isStoryFile, madeFiles, QuestMaker } from "./making";
 import { newQuest, ProjectTree } from "./projectTree";
 import { openRaw, QuestPages } from "./questPage";
@@ -249,6 +249,44 @@ function storyTarget(given?: vscode.Uri | { file?: string }): vscode.Uri | undef
   return tab?.uri && isStoryFile(tab.uri) ? tab.uri : undefined;
 }
 
+/** Copies a game scene into a quest: which scene, which quest and which beat, asking for what is not given. The
+ *  story file gets the scene and a step that plays it; making the quest copies the file. */
+async function copyScene(given: { from?: string; file?: string; beat?: string }, projects: string[]): Promise<void> {
+  let from = given.from;
+  if (!from) {
+    const scenes = (await listGameFiles(await bridgeNow(), ".scene")).filter((p) => !/\\versions\\/i.test(p));
+    const pick = await vscode.window.showQuickPick(scenes.map((p) => ({ label: p.slice(p.lastIndexOf("\\") + 1).replace(/\.scene$/i, ""), description: p })), {
+      title: "Copy which game scene?", placeHolder: "Part of its name or its path. Find Quest and the quest pages show what is in them", matchOnDescription: true,
+    });
+    if (!pick) return;
+    from = pick.description;
+  }
+  const files = given.file ? [given.file] : projects.flatMap(storyFilesIn);
+  if (!files.length) return void vscode.window.showInformationMessage("Copy Scene puts the scene into one of your quests, and the open project has none yet: start one with New Quest.");
+  const file = files.length === 1 ? files[0] : (await vscode.window.showQuickPick(files.map((f) => ({ label: path.basename(f), description: path.dirname(f), file: f })), { title: "Copy it into which quest?" }))?.file;
+  if (!file) return;
+  const doc = await vscode.workspace.openTextDocument(file);
+  const story = readStory(doc.getText()).story;
+  if (!story) throw new Error(`${path.basename(file)} has problems to fix first: they are listed on its Storyboard.`);
+  const beat = given.beat ?? (story.beats.length === 1 ? story.beats[0].name : (await vscode.window.showQuickPick(story.beats.map((b) => ({ label: b.objective, description: b.name })), { title: "In which beat does it play?", placeHolder: "It is added after the beat's other steps" }))?.description);
+  if (!beat) return;
+  const info = await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: "EDGEquest: reading the scene" }, async () => readGameScene(await bridgeNow(), from!, index));
+  if (!info.exits.length) throw new Error("it has no way out, so the quest would stop in it. Pick another scene.");
+  const name = await vscode.window.showInputBox({
+    title: "Copy Scene", value: copyName(from, story.scenes.keys()), prompt: "Its name in your quest: lower case letters, digits and _",
+    validateInput: (v) => (/^[a-z][a-z0-9_]*$/.test(v) ? story.scenes.has(v) ? "There is a scene with this name already." : undefined : "Lower case letters, digits and _, starting with a letter."),
+  });
+  if (!name) return;
+  const edit = new vscode.WorkspaceEdit();
+  edit.replace(doc.uri, new vscode.Range(0, 0, doc.lineCount, 0), addStep(addCopy(doc.getText(), name, from), beat, { scene: name }));
+  await vscode.workspace.applyEdit(edit);
+  log(`Copy Scene: ${copyWords(name, info)}`);
+  // Saving makes the quest, which reads what the scene brings along onto its beat's page.
+  await doc.save();
+  await vscode.commands.executeCommand("vscode.openWith", doc.uri, StoryboardEditor.viewType);
+  void vscode.window.showInformationMessage(`${name} is in ${path.basename(file)}, in the beat ${beat}. Its page shows where each way out goes and what it still has from its old quest. It is a copy of the game's own scene: say so when you share your mod.`);
+}
+
 async function setGameFolder(): Promise<void> {
   const picked = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, title: "Your Cyberpunk 2077 folder (the one holding bin, archive and r6)" });
   const dir = picked?.[0]?.fsPath;
@@ -270,6 +308,7 @@ export function activate(context: vscode.ExtensionContext): EDGEquestApi {
     },
     local: localFile,
     index: () => index,
+    copyScene: (from) => void vscode.commands.executeCommand("edgequest.copyScene", { from }),
     log,
   });
   const maker = new QuestMaker({ bridge: bridgeNow, index: () => index, log });
@@ -304,6 +343,12 @@ export function activate(context: vscode.ExtensionContext): EDGEquestApi {
     vscode.commands.registerCommand("edgequest.find", findQuest),
     vscode.commands.registerCommand("edgequest.check", checkMod),
     vscode.commands.registerCommand("edgequest.open", (gamePath: string) => pages.open(gamePath)),
+    vscode.commands.registerCommand("edgequest.copyScene", (o?: { from?: string; file?: string; beat?: string }) =>
+      copyScene(o ?? {}, projects.projects()).catch((e) => {
+        const msg = e instanceof Error ? e.message : String(e);
+        log(`Copy Scene: ${msg}`);
+        void vscode.window.showErrorMessage(`EDGEquest could not copy the scene: ${msg}`);
+      })),
     maker,
     projectView,
     vscode.commands.registerCommand("edgequest.newQuest", () => newQuest(projects, () => settings("edgequest.author"))),

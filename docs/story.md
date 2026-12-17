@@ -124,7 +124,7 @@ Scenes are listed under `scenes:` by name. A scene is a list of items, played in
 | `sound: <event>` | Plays a sound event on V between lines |
 | `go: <beat>` | Ends the scene and sends the quest to that beat. Last in its list |
 
-A scene has V alone, or is a phone call (below). People standing in a scene are coming.
+A scene has V alone, is a phone call, or is a copy of one of the game's own scenes (both below). People standing in a scene are coming.
 
 ### Phone calls
 
@@ -161,6 +161,41 @@ A beat plays it like any scene, with `scene: judy_calls`. On the Storyboard, **+
 | The call ends | After the last line, or at a `go:`, the caller hangs up and the quest goes on |
 
 The caller's lines are voiced like any others, one take each. Their lips do not move to new lines yet. Contacts who call only by voice, and V calling someone, are not in this build. **Not yet tried in the game.**
+
+### Copying a game scene
+
+A quest can play one of the game's own scenes, with the game's voice and its subtitles in every language.
+
+```yaml
+scenes:
+  kirk_talk:
+    copy: base\quest\minor_quests\mq017\scenes\mq017_streetkid_01_kirk_calling.scene
+    exits:
+      call_rejected: go_home     # this way out goes to another beat
+```
+
+| Key | What it is |
+|---|---|
+| `copy` | The game scene's path |
+| `exits` | Optional: ways out of the scene that go to another beat, each with the beat. The others go on with the beat |
+| `entry` | Optional: which way in, when the scene has several. Without it, the one the game's own quest uses |
+| `at` | Optional: where it plays. `V` plays it around V; or a place in the world by its NodeRef, in quotes. Without it, a scene with V alone or a phone call plays around V, and any other where the game plays it |
+
+Press **Copy Scene** on a scene's page, or **copy** beside a step that plays a scene on a quest's page; or, on the Storyboard, **+ Step > Copy a game scene**. Pick the quest and the beat, and the scene is added with a step that plays it. Making the quest copies the file into your project as it is.
+
+The copy still belongs to its old quest in some ways. The beat's page lists them, the ones that can stop the scene first:
+
+| It says | What it means |
+|---|---|
+| People put there by the old quest | They are only there while that quest runs. Without them the scene can wait and never start. Scenes with V alone or on the phone copy best |
+| It plays at a place of the old quest | That part of the world may not be loaded. `at: V` plays the scene around V instead |
+| It asks for facts of the old quest | Some ways through the scene may never open. A `set: game:<fact>` step before it can set one |
+| It sets facts, or changes journal entries | That can change the old quest for the player, also after your mod is removed |
+| Things in the world, sounds, rewards, save points | Worth knowing: they happen in your quest too |
+
+EDGEquest changes nothing in the copy. Each step's **raw** link opens the scene in REDcode to read it; editing the copied file by hand is possible, and EDGEquest then keeps your version. A copied phone call keeps its caller, rings again when V rejects it unless you send that way out to a beat, and waits for a muted phone.
+
+Your mod then carries a copy of a scene of the game. That is common in mods; say so where you share yours. **Not yet tried in the game.**
 
 ### How a line is spoken
 

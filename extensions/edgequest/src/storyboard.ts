@@ -9,7 +9,7 @@ import * as path from "path";
 import * as vscode from "vscode";
 import {
   type BoardModel, setPath, addBeat, addOption, addScene, assignVoiceIds, boardModel, convertToBeats, deleteBeat, edgewaveLines, insertItem, moveItem, moveOption, readStory, readVoiceRecord, removeItem, removeOption, setOption, type OptionChange,
-  renameObjective, renameOption, sceneLines, setCall, setChoiceGo, setLine, setLineVoice, setThen, setTodoDone,
+  renameObjective, renameOption, sceneLines, setCall, setChoiceGo, setExit, setLine, setLineVoice, setThen, setTodoDone,
   takeBackTakes, voiceArchiveDir, soundOnProblem, StoryEditError,
 } from "./core";
 
@@ -40,6 +40,8 @@ type Message =
   | { type: "optionKind"; option: Path; change: OptionChange }
   | { type: "addStep"; beat: string }
   | { type: "caller"; scene: string }
+  | { type: "exit"; scene: string; exit: string; beat: string }
+  | { type: "openScene"; path: string }
   | { type: "addSound"; list: Path; index: number }
   | { type: "editSound"; at: Path; kind: "music" | "sound"; event: string }
   | { type: "soundOn"; at: Path; on: string }
@@ -193,6 +195,8 @@ export class StoryboardEditor implements vscode.CustomTextEditorProvider {
       }
       case "optionKind": return this.edit(document, (t) => setOption(t, m.option, m.change));
       case "addStep": return this.addStep(document, m.beat);
+      case "exit": return this.edit(document, (t) => setExit(t, m.scene, m.exit, m.beat || undefined));
+      case "openScene": return void vscode.commands.executeCommand("edgequest.open", m.path);
       case "caller": {
         const who = await this.pickCaller();
         if (who) return this.edit(document, (t) => setCall(t, m.scene, who));
@@ -231,6 +235,7 @@ export class StoryboardEditor implements vscode.CustomTextEditorProvider {
       { label: "$(location) Arrive at a place", detail: "Waits until V is inside the place's trigger area", step: "arrive" },
       { label: "$(comment-discussion) Play a scene", detail: "Lines and choices, here or in a new scene", step: "scene" },
       { label: "$(device-mobile) Phone call", detail: "Someone calls V: one of the game's contacts, with their picture. It rings again when V rejects it", step: "call" },
+      { label: "$(copy) Copy a game scene", detail: "One of the game's own scenes, with its voice and subtitles, played by your quest", step: "copy" },
       { label: "$(watch) Wait", detail: "A number of seconds", step: "wait" },
       { label: "$(symbol-variable) Set a fact", detail: "Remember something for later; the quest's id is put in front", step: "set" },
       { label: "$(music) Music", detail: "Start or stop a music cue: the game's own, by name (a cue's _STOP ends it)", step: "music" },
@@ -265,6 +270,7 @@ export class StoryboardEditor implements vscode.CustomTextEditorProvider {
         } else step = { scene: chosen };
         break;
       }
+      case "copy": return void (await vscode.commands.executeCommand("edgequest.copyScene", { file: document.uri.fsPath, beat }));
       case "call": {
         call = await this.pickCaller();
         if (!call) return;

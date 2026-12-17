@@ -130,6 +130,12 @@ export interface SceneSpec {
   call?: string;
   /** A call V rejected, or that came while the phone was muted, rings again after this many seconds. */
   retry?: number;
+  /** A copy of this game scene (copyScene.ts), played as it is: it has no items. */
+  copy?: string;
+  /** A copy's way in, its ways out that go to another beat, and where it plays ("V", or a NodeRef). */
+  entry?: string;
+  exits?: Map<string, string>;
+  at?: string;
   items: SceneItem[];
 }
 
@@ -187,6 +193,7 @@ export function sceneGoes(spec: SceneSpec): string[] {
     if (it.kind === "choice") it.options.forEach((o) => walk(o.then));
   });
   walk(spec.items);
+  for (const beat of spec.exits?.values() ?? []) if (!found.includes(beat)) found.push(beat);
   return found;
 }
 
@@ -382,7 +389,23 @@ export function readStory(text: string): StoryRead {
       if (retry !== undefined && !(retry >= 5)) add(["scenes", name, "retry"], `scenes ${name}`, `retry is the seconds until a rejected call rings again, 5 or more (${DefaultRetry} without it).`);
       for (const k of Object.keys(v)) if (!["call", "retry", "lines"].includes(k)) add(["scenes", name, k], `scenes ${name}`, `Unknown key "${k}" in a phone call. Keys: call, retry, lines.`);
       scenes.set(name, { name, call, ...(retry !== undefined ? { retry } : {}), items: readItems((v as Record<string, unknown>).lines, ["scenes", name, "lines"], `scenes ${name}`, new Set(["V", call])) });
-    } else add(["scenes", name], `scenes ${name}`, `The scene "${name}" is a list of lines, or call: <who> with lines: for a phone call.`);
+    } else if (v && typeof v === "object" && typeof (v as Record<string, unknown>).copy === "string") {
+      const o = v as Record<string, unknown>, where = `scenes ${name}`;
+      const copy = String(o.copy).trim().replace(/\//g, "\\");
+      if (!/^(base|ep1)\\.+\.scene$/i.test(copy)) add(["scenes", name, "copy"], where, "copy names a game scene by its path, such as base\\quest\\minor_quests\\mq017\\scenes\\mq017_streetkid_chicken_test.scene. Copy Scene on a scene's page fills it in.");
+      for (const k of Object.keys(o)) if (!["copy", "entry", "exits", "at"].includes(k)) add(["scenes", name, k], where, `Unknown key "${k}" in a copied scene. Keys: copy, entry, exits, at. Its lines stay the game's.`);
+      const at = o.at === undefined || o.at === null ? undefined : String(o.at).trim();
+      if (at !== undefined && !/^v$/i.test(at) && !WorldNodeRef.test(at)) add(["scenes", name, "at"], where, `at is V (the scene plays around V), or a place in the world by its NodeRef, such as "#sts_sm_ep1_13_holocall_debrief".`);
+      const exits = new Map<string, string>();
+      if (o.exits !== undefined && o.exits !== null) {
+        if (typeof o.exits !== "object" || Array.isArray(o.exits)) add(["scenes", name, "exits"], where, "exits names the ways out that go to another beat: exits: { refused: go_home }. The others go on with the beat.");
+        else for (const [exit, beat] of Object.entries(o.exits as Record<string, unknown>)) {
+          exits.set(exit, String(beat));
+          goes.push({ beat: String(beat), path: ["scenes", name, "exits", exit], at: where });
+        }
+      }
+      scenes.set(name, { name, copy, ...(o.entry ? { entry: String(o.entry) } : {}), ...(exits.size ? { exits } : {}), ...(at ? { at } : {}), items: [] });
+    } else add(["scenes", name], `scenes ${name}`, `The scene "${name}" is a list of lines, call: <who> with lines: for a phone call, or copy: <a game scene>.`);
   }
 
   // Beats, or the older steps: list read as beats.

@@ -6,6 +6,7 @@ What changed in EDGEquest, newest first. Add a line under **Unreleased** in the 
 
 **New**
 
+- Copy Scene: a quest can play one of the game's own scenes, with the game's voice and its subtitles in every language. **Copy Scene** is on every scene's page, **copy** beside each step that plays one, and **+ Step > Copy a game scene** on the Storyboard. Each way out of the scene can go to another beat, and the beat's page says in plain words what the copy still has from its old quest: people, places, facts, journal entries and sounds.
 - Phone calls: a scene can be a call from one of the game's contacts, with their picture on the phone (`call: judy`, then her lines and V's, with choices). V can reject it, and then it rings again after a minute, or after `retry:` seconds; it also waits for a muted phone, and a fight interrupts it until the fight is over. On the Storyboard, **+ Step > Phone call** lists the 64 people who can call.
 - Storyboard: **▶ F** and **▶ M** beside each voice line play V's female and male takes from EDGEwave, and **▶** someone else's; they are greyed out until there is a take.
 - A line can carry ElevenLabs v3 delivery tags such as `[whispers]`: they are spoken and left out of the subtitle, so `say:` is needed only when the spoken words really differ. The beat page notes when Say's words differ from the subtitle, and Say's tooltip says that Generate speaks Say while it is set.

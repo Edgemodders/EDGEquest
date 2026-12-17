@@ -368,6 +368,43 @@ export function addScene(text: string, name: string, firstLine = "...", call?: s
   return out(doc);
 }
 
+/** Adds a copy of a game scene (copyScene.ts). */
+export function addCopy(text: string, name: string, from: string): string {
+  const doc = parse(text);
+  if (!/^[a-z][a-z0-9_]*$/.test(name)) throw new StoryEditError(`The scene name "${name}" must be lower case letters, digits and _, starting with a letter.`);
+  if (doc.hasIn(["scenes", name])) throw new StoryEditError(`There is a scene ${name} already.`);
+  if (!isMap(doc.get("scenes", true))) doc.set("scenes", new YAMLMap());
+  doc.setIn(["scenes", name], doc.createNode({ copy: from }));
+  return out(doc);
+}
+
+/** Sends one of a copied scene's ways out to a beat, or lets it go on with the beat (no beat given). */
+export function setExit(text: string, scene: string, exit: string, beat?: string): string {
+  const doc = parse(text);
+  const spec = doc.getIn(["scenes", scene], true);
+  if (!isMap(spec) || !spec.has("copy")) throw new StoryEditError(`The scene ${scene} is not a copied scene.`);
+  if (beat && !beatsOf(doc).has(beat)) throw new StoryEditError(`There is no beat ${beat}.`);
+  if (beat) doc.setIn(["scenes", scene, "exits", exit], beat);
+  else if (doc.hasIn(["scenes", scene, "exits", exit])) {
+    doc.deleteIn(["scenes", scene, "exits", exit]);
+    const left = spec.get("exits", true);
+    if (isMap(left) && !left.items.length) spec.delete("exits");
+  }
+  return out(doc);
+}
+
+/** Puts a step in a beat, before the beat's ending when it has one. */
+export function addStep(text: string, beat: string, step: unknown): string {
+  const doc = parse(text);
+  const b = beatsOf(doc).get(beat, true);
+  if (!isMap(b)) throw new StoryEditError(`There is no beat ${beat}.`);
+  const found: unknown = b.get("steps", true);
+  const list = isSeq(found) ? found : new YAMLSeq();
+  if (!isSeq(found)) b.set("steps", list);
+  list.items.splice(list.items.length - (endsQuest(b) ? 1 : 0), 0, doc.createNode(step));
+  return out(doc);
+}
+
 /** Changes who a phone call is with: the scene's call:, and the speaker of the caller's lines. */
 export function setCall(text: string, scene: string, call: string): string {
   const doc = parse(text);

@@ -22,6 +22,7 @@ import { assignVoiceIds, readVoiceRecord, takeBackTakes, voiceOverEntries, type 
 import { Instances, cr2wJson } from "./wk";
 import { customSoundNames, soundEvents } from "../soundEvents";
 import { findContact, gameContacts, type Contact } from "../calls";
+import { readCopies } from "../copyScene";
 import { defaultCacheDir } from "../config";
 
 export interface MadeFile {
@@ -126,8 +127,24 @@ export async function makeQuest(project: string, storyFile: string, bridge: Brid
     }
   }
 
+  // Copied game scenes: read from the game once, for their ways in and out and what they bring along.
+  const copied = [...story.scenes.values()].filter((s) => s.copy);
+  let copies: Awaited<ReturnType<typeof readCopies>> = {};
+  try {
+    copies = await readCopies(bridge, project, story.id, new Map(copied.map((s) => [s.name, s.copy!])), options.index);
+  } catch (e) {
+    result.problems.push({ at: "scenes", message: `A copied scene could not be read from the game: ${e instanceof Error ? e.message : String(e)}` });
+  }
+  for (const s of copied) {
+    const info = copies[s.name];
+    if (!info) continue;
+    if (!info.exits.length) result.problems.push({ at: `scenes ${s.name}`, message: `The copied scene has no way out, so the quest would stop in it. Copy another scene.` });
+    if (s.entry && !info.entries.includes(s.entry)) result.problems.push({ at: `scenes ${s.name}`, message: `The copied scene has no way in called "${s.entry}". Ways in: ${info.entries.join(", ")}.` });
+    for (const exit of s.exits?.keys() ?? []) if (!info.exits.includes(exit)) result.problems.push({ at: `scenes ${s.name}`, message: `The copied scene has no way out called "${exit}". Ways out: ${info.exits.join(", ")}.` });
+  }
+
   // Build everything in memory first, so a problem stops before any file is touched.
-  const phase = await writePhase(story, files, inst, areaOf, (scene) => callers.get(scene));
+  const phase = await writePhase(story, files, inst, areaOf, (scene) => callers.get(scene), copies);
   result.problems.push(...phase.problems);
   const journal = await writeJournal(story, files, inst, place);
   for (const m of journal.problems) result.problems.push({ at: "places", message: m });
@@ -138,6 +155,7 @@ export async function makeQuest(project: string, storyFile: string, bridge: Brid
   const vo = voiceOverEntries(project, story, record);
   const voiced = new Map(vo.filter((e) => e.ms).map((e) => [e.stringId, e.ms!]));
   for (const spec of story.scenes.values()) {
+    if (spec.copy) continue;
     const s = await writeScene(story, spec, inst, voiced, callers.get(spec.name));
     for (const m of s.problems) result.problems.push({ at: `scenes ${spec.name}`, message: m });
     scenes.push([files.scene(spec.name), s.root]);
@@ -164,6 +182,12 @@ export async function makeQuest(project: string, storyFile: string, bridge: Brid
       const tmp = path.join(temp, `${out.length}.bin`);
       await bridge.fromJson(tmp, { json: JSON.stringify(cr2wJson(root)) });
       out.push({ rel: `source/archive/${gamePath.replace(/\\/g, "/")}`, bytes: fs.readFileSync(tmp) });
+    }
+    // A copied scene is the game's own file, byte for byte.
+    for (const s of copied) {
+      const tmp = path.join(temp, `${out.length}.scene`);
+      await bridge.extract(s.copy!, tmp);
+      out.push({ rel: `source/archive/${files.scene(s.name).replace(/\\/g, "/")}`, bytes: fs.readFileSync(tmp) });
     }
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });

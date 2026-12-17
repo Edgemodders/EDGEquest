@@ -226,6 +226,7 @@
     const steps = b.steps.map((s) => `<li class="step-row${s.never ? " never" : ""}"${s.never ? ' title="Never happens: every way out of the scene before it goes on to another beat."' : ""}>
         <span class="grow">${s.sound ? `${s.sound.kind === "music" ? "♫" : "♪"} ${s.sound.kind} ${soundLink(s.sound.kind, s.sound.event, ["beats", b.name, "steps", s.index])}${s.sound.kind === "sound" ? soundOn(s.sound.on, ["beats", b.name, "steps", s.index]) : ""}` : esc(s.words)}</span>${tools({ up: !s.first, down: !s.last, attrs: `data-beat="${esc(b.name)}" data-step="${s.index}"`, act: "step" })}</li>`).join("");
     const scenes = b.scenes.map((s) => {
+      if (s.copy) return copied(s);
       const rows = s.rows.map((r) => row(r, s)).join("");
       return `<h3>💬 ${esc(s.name)}${s.call ? ` <span class="muted">phone call with <a data-act="caller" data-scene="${esc(s.name)}" title="Pick someone else to call V; their lines go with them">${esc(s.call)}</a>, rings again after ${s.retry} s when V rejects it</span>` : ""}${s.lines ? `<button class="small" data-act="generate" data-scene="${esc(s.name)}" title="Opens EDGEwave's Voice Lines tab with this scene's ${plural(s.lines, "line")}. Nothing is generated until you press Generate there.">Open Voice Lines</button>` : ""}</h3>${rows}`;
     }).join("");
@@ -238,6 +239,19 @@
       <div class="add"><button class="small" data-act="addStep" data-beat="${esc(b.name)}">+ Step</button></div>
       ${scenes}
     </section>`;
+  }
+
+  /** A copied game scene: where it is from, where each way out goes, and what it still has from its old quest. */
+  function copied(s) {
+    const c = s.copy, file = c.from.slice(c.from.lastIndexOf("\\") + 1);
+    const exits = c.exits.map((x) => {
+      const picks = [["", x.again ? "rings again after 60 s" : "goes on with this beat"], ...model.beatNames.map((n) => [n.name, `${n.objective} (${n.name})`])];
+      return `<div class="line"><span class="grow">Way out <code>${esc(x.name)}</code></span> <select data-exit="${esc(x.name)}" data-scene="${esc(s.name)}" title="Where the quest goes when the scene ends this way">${picks.map(([v, words]) => `<option value="${esc(v)}"${v === (x.beat ?? "") ? " selected" : ""}>${esc(words)}</option>`).join("")}</select></div>`;
+    }).join("");
+    const left = c.left.map((l) => `<li${l.serious ? ' class="serious"' : ""}>${l.serious ? "⚠ " : ""}${esc(l.text)}</li>`).join("");
+    const what = c.read ? `${plural(c.lines, "line")}, ${plural(c.options, "option")}, with ${esc(c.people.join(", ") || "nobody")}. Plays ${esc(c.place ?? "around V")}. The game's own voice and subtitles stay.` : "Make the quest once to see its ways out and what it still has from its old quest.";
+    return `<h3>💬 ${esc(s.name)} <span class="muted">copied from <a data-act="openScene" data-path="${esc(c.from)}" title="Read the scene: ${esc(c.from)}">${esc(file)}</a></span></h3>
+      <p class="facts">${what}</p>${exits}${left ? `<p class="facts">Still from its old quest:</p><ul class="left">${left}</ul>` : c.read ? '<p class="facts">Nothing of its old quest is left in it.</p>' : ""}`;
   }
 
   /** A music or sound event's name; clicking it picks another. */
@@ -374,6 +388,7 @@
     } else if (act === "addOption") post({ type: "addOption", choice: JSON.parse(t.dataset.choice) });
     else if (act === "addStep") post({ type: "addStep", beat: t.dataset.beat });
     else if (act === "addSound") post({ type: "addSound", list: JSON.parse(t.dataset.list), index: Number(t.dataset.index) });
+    else if (act === "openScene") post({ type: "openScene", path: t.dataset.path });
     else if (act === "caller") post({ type: "caller", scene: t.dataset.scene });
     else if (act === "editSound") post({ type: "editSound", at: JSON.parse(t.dataset.at), kind: t.dataset.kind, event: t.dataset.event });
     else if (act?.startsWith("step-")) {
@@ -388,7 +403,8 @@
   });
   app.addEventListener("change", (e) => {
     const t = e.target;
-    if (t.dataset.option) post({ type: "go", option: JSON.parse(t.dataset.option), beat: t.value });
+    if (t.dataset.exit !== undefined) post({ type: "exit", scene: t.dataset.scene, exit: t.dataset.exit, beat: t.value });
+    else if (t.dataset.option) post({ type: "go", option: JSON.parse(t.dataset.option), beat: t.value });
     else if (t.dataset.mainOf) post({ type: "optionKind", option: JSON.parse(t.dataset.mainOf), change: { main: t.value === "" ? null : t.value === "yes" } });
     else if (t.dataset.condOf) {
       const [kind, which] = t.value.split(":");

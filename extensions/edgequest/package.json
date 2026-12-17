@@ -146,6 +146,12 @@
         "category": "EDGEquest"
       },
       {
+        "command": "edgequest.copyScene",
+        "title": "Copy Scene into a Quest...",
+        "category": "EDGEquest",
+        "icon": "$(copy)"
+      },
+      {
         "command": "edgequest.openStoryboard",
         "title": "Open Storyboard",
         "category": "EDGEquest",

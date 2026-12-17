@@ -17,6 +17,7 @@ import { isMap, isScalar, isSeq, parseDocument, YAMLMap } from "yaml";
 import type { Story } from "./story";
 import { hasPrompt, sceneLines, takeStatus, voiceOverEntry, type VoiceRecord } from "./voice";
 import { storySounds, type SoundNames } from "./soundEvents";
+import { leftovers, loadCopies } from "./copyScene";
 
 export interface ChecklistItem {
   /** What to do, in plain words. */
@@ -49,6 +50,18 @@ const lines = (n: number) => `${n} line${n === 1 ? "" : "s"}`;
 export function findStandIns(story: Story, record?: VoiceRecord, sounds?: SoundNames, project?: string): FoundItem[] {
   const found: FoundItem[] = [];
   found.push({ found: "description", do: "Write the quest's description: the journal still shows the template's.", settled: story.description !== TemplateDescription });
+  // A copied scene: what it still has from its old quest, once it was read. Ticked by hand when looked at.
+  const copies = project && [...story.scenes.values()].some((s) => s.copy) ? loadCopies(project, story.id) : {};
+  for (const sc of story.scenes.values()) {
+    const info = sc.copy ? copies[sc.name] : undefined;
+    if (!info || info.from !== sc.copy) continue;
+    const left = leftovers(info, sc.at), serious = left.filter((l) => l.serious);
+    found.push({
+      found: `copy/${sc.name}`,
+      do: `Look over what the copied scene ${sc.name} still has from its old quest (${left.length} thing${left.length === 1 ? "" : "s"}, on its beat's page)${serious.length ? `. ${serious[0].text}` : ", and tick this when it is as you want it."}`,
+      settled: !left.length,
+    });
+  }
   for (const sc of story.scenes.values()) {
     const all = sceneLines(story, sc);
     const n = all.length;

@@ -18,7 +18,7 @@ import {
   BridgeClient, buildIndex, checklistMarkdown, checkMarkdown, checkQuestMod, modFromArchive, modFromFolder, defaultCacheDir, findQuests, isGameFolder, isIndexCurrent, loadIndex, nonEmpty, questMarkdown, questOf, readQuestFile, readScene, resolveBridge, resolveGame,
   assignVoiceIds, edgewaveLines, hasPrompt, readStory, readVoiceRecord, sceneMarkdown, storyChecklist, storyLines, storyboard, storyboardMarkdown, takeBackTakes, takeStatus, usedBy,
   voiceArchiveDir, voiceFile, vscodeUserSettings, addBeat, beatNameFor, convertToBeats, deleteBeat, isProject, makeQuest, optionPath, renameObjective, setChoiceGo, setOption, setLineVoice, setPath, setThen,
-  setTodoDone, storyTemplate, insertItem, moveItem, removeItem, addScene, setCall, contactName, gameContacts, writeSpeakingFiles, type QuestIndex, type SettingsReader,
+  setTodoDone, storyTemplate, insertItem, moveItem, removeItem, addScene, setCall, addCopy, addStep, copyName, copyWords, readGameScene, setExit, contactName, gameContacts, writeSpeakingFiles, type QuestIndex, type SettingsReader,
 } from "../../../extensions/edgequest/src/core";
 
 declare const __VERSION__: string;
@@ -360,7 +360,7 @@ async function makeStory(file: string): Promise<string> {
 const StoryFormat =
   "A story file (<project>\\<id>.quest.yaml) holds: quest (title), id, author, type (side or minor), description, places (name: { marker: <a game map marker's journal path>, area: \"#<trigger area>\" }), " +
   "beats (name: { objective, marker?, steps: [ { arrive: <place> } | { wait: <seconds> } | { scene: <name> } | { set: <fact> } | { music: <music cue event> } | { sound: <sound event>, on?: \"<a world NodeRef>\" } | done | failed ], next? }), " +
-  "scenes (name: [ { V: <line>, voice?: { direction, say } } | { choice: { <option text>: [ ...items, { go: <beat> } ] | { main?: yes|no, lifepath?: corpo|nomad|streetkid, check?: { body|intelligence|reflexes|tech|cool: easy|medium|hard|impossible }, pay?: <eddies>|<difficulty>, then: [ ...items ] } } } | { set: <fact> } | { sound: <sound event> } ], or a phone call: { call: <who, from quest_contacts>, retry?: <seconds until a rejected call rings again, 60>, lines: [ ...items, with { <who>: <line> } for the caller's lines ] }) and todo (the checklist). " +
+  "scenes (name: [ { V: <line>, voice?: { direction, say } } | { choice: { <option text>: [ ...items, { go: <beat> } ] | { main?: yes|no, lifepath?: corpo|nomad|streetkid, check?: { body|intelligence|reflexes|tech|cool: easy|medium|hard|impossible }, pay?: <eddies>|<difficulty>, then: [ ...items ] } } } | { set: <fact> } | { sound: <sound event> } ], or a phone call: { call: <who, from quest_contacts>, retry?: <seconds until a rejected call rings again, 60>, lines: [ ...items, with { <who>: <line> } for the caller's lines ] }, or a copied game scene: { copy: <game path>, entry?: <way in>, exits?: { <way out>: <beat> }, at?: V|\"#<NodeRef>\" }, from quest_copy_scene) and todo (the checklist). " +
   "Beats run in order (next: <beat> goes elsewhere, next: none stops there); a choice's go: sends the quest to another beat; done or failed, last in a beat, ends the quest. An option that goes to a beat or sets a fact shows yellow, as the game marks options that move the story on; main: says otherwise. lifepath (only that lifepath sees it), check (locked below the level) and pay (taken on choosing) put the game's blue tag in front of it, one per option, and every choice keeps one option open to all. A line may carry ElevenLabs v3 tags ([whispers], [sighs]): they are spoken and left out of the subtitle (quote a line that starts with [). A line's voice says how it is spoken: direction in plain words, and say only when the spoken words differ from the subtitle (say wins over the line when set). " +
   "music starts or stops one of the game's music cues (mus_<quest>_..._START, then its _STOP); sound plays a game sound event, or a custom sound made with EDGEwave (edgewave_<name>), on V, or in a beat's step on a thing in the world with on: \"#<NodeRef>\" (only while it is loaded). EDGEwave's MCP tools sound_events and sound_custom find and make them; a name that is neither the game's nor the project's gets a checklist item.";
 
@@ -419,6 +419,7 @@ const Edit = z.discriminatedUnion("op", [
   z.object({ op: z.literal("remove"), list: z.array(z.union([z.string(), z.number()])), index: z.number().int() }),
   z.object({ op: z.literal("addScene"), name: z.string(), firstLine: z.string().optional(), call: z.string().optional().describe("Who calls V, an id from quest_contacts: the scene is a phone call, and the first line theirs.") }),
   z.object({ op: z.literal("setCall"), scene: z.string(), call: z.string().describe("Who calls V in this phone call, an id from quest_contacts; the old caller's lines become theirs.") }),
+  z.object({ op: z.literal("setExit"), scene: z.string(), exit: z.string(), beat: z.string().optional().describe("Where this way out of a copied scene goes; absent: on with the beat (a rejected call rings again).") }),
   z.object({ op: z.literal("set"), path: z.array(z.union([z.string(), z.number()])).describe("Where, such as [\"beats\", \"go_home\", \"steps\"] or [\"scenes\", \"arrival\"]."), value: z.unknown().describe("Plain JSON; absent removes it.") }),
 ]);
 
@@ -474,6 +475,7 @@ server.registerTool(
             case "remove": src = removeItem(src, e.list, e.index); break;
             case "addScene": src = addScene(src, e.name, e.firstLine, e.call); break;
             case "setCall": src = setCall(src, e.scene, e.call); break;
+            case "setExit": src = setExit(src, e.scene, e.exit, e.beat); break;
             case "set": src = setPath(src, e.path, e.value); break;
           }
         } catch (err) {
@@ -483,6 +485,46 @@ server.registerTool(
       fs.writeFileSync(file, src, "utf8");
       const made = make && readStory(src).story ? `\n\n${await makeStory(file)}` : "";
       return text(`${notes.length ? notes.join(" ") + "\n\n" : ""}${storySummary(file)}${made}`);
+    } catch (e) {
+      return failure(e);
+    }
+  },
+);
+
+server.registerTool(
+  "quest_copy_scene",
+  {
+    description:
+      "Copies one of the game's own scenes into a quest as it is, so it plays there with the game's own voice and subtitles in every language: adds it to the story file (scenes: <name>: { copy: <path> }) and a step that plays it in a beat. " +
+      "Says who is in it, its ways in and out (each way out can go to a beat: exits, or quest_edit's setExit; the others go on with the beat, and a rejected call rings again), and what it still has from its old quest: people that quest puts there, its place, the facts it asks for and sets, journal entries, sounds. Nothing in the copy is changed. " +
+      "Best are scenes with V alone or on the phone; people of the old quest are missing when it does not run. Find scenes with quest_find and quest_describe, read one with quest_scene. The mod then carries a copy of the game's scene: tell the modder. Make the quest after (quest_make).",
+    inputSchema: {
+      story: z.string().describe("A story file, <project>\\<id>.quest.yaml."),
+      scene: z.string().describe("The game scene's path, such as base\\quest\\...\\x.scene."),
+      name: z.string().optional().describe("Its name in the quest; made from the file's name when absent."),
+      beat: z.string().optional().describe("The beat that plays it, after its other steps. Absent: only added under scenes."),
+      exits: z.record(z.string(), z.string()).optional().describe("Ways out that go to a beat, by name."),
+    },
+  },
+  async ({ story: file, scene, name, beat, exits }) => {
+    try {
+      let src = fs.readFileSync(file, "utf8");
+      const story = readStory(src).story;
+      if (!story) throw new Error("The story file has problems to fix first (quest_describe lists them).");
+      const from = scene.trim().replace(/\//g, "\\");
+      const info = await readGameScene(await getBridge(), from, loadIndex(cacheDir));
+      if (!info.exits.length) throw new Error("That scene has no way out, so the quest would stop in it. Pick another.");
+      const as = name?.trim() || copyName(from, story.scenes.keys());
+      src = addCopy(src, as, from);
+      if (beat) src = addStep(src, beat, { scene: as });
+      for (const [exit, to] of Object.entries(exits ?? {})) {
+        if (!info.exits.includes(exit)) throw new Error(`The scene has no way out called "${exit}". Ways out: ${info.exits.join(", ")}.`);
+        src = setExit(src, as, exit, to);
+      }
+      const bad = readStory(src).problems;
+      if (bad.length) throw new Error(bad.map((p) => `${p.at}: ${p.message}`).join(" "));
+      fs.writeFileSync(file, src, "utf8");
+      return text(`${copyWords(as, info)}\n\n${beat ? `The beat ${beat} plays it.` : "No beat plays it yet: add a step { scene: " + as + " }."} Run quest_make to copy the file into the project.`);
     } catch (e) {
       return failure(e);
     }

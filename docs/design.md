@@ -162,7 +162,7 @@ Asked for by the owner on 2026-10-29: a quest runs code from REDnode packages, s
 
 ## Phone calls and Copy Scene
 
-**Agreed 2026-12-16** (the owner, on the Overnight Results page): a rejected or muted call rings again after 60 seconds by default, and phone calls come before Copy Scene. The last two parts of Q2; the owner asked for the plans on 2026-12-06. The game facts were read from game 2.5's files on 2026-12-06; nothing here has been tried in the game yet. **Phone calls built 2026-12-16** (core `calls.ts`, `write/scene.ts`, `write/phase.ts`); in-game test 11 is next.
+**Agreed 2026-12-16** (the owner, on the Overnight Results page): a rejected or muted call rings again after 60 seconds by default, and phone calls come before Copy Scene. The last two parts of Q2; the owner asked for the plans on 2026-12-06. The game facts were read from game 2.5's files on 2026-12-06; nothing here has been tried in the game yet. **Phone calls built 2026-12-16** (core `calls.ts`, `write/scene.ts`, `write/phase.ts`); in-game test 11 is next. **Copy Scene built 2026-12-17** (core `copyScene.ts`); in-game test 12 after it.
 
 ### What the game does for a phone call (read 2026-12-06)
 
@@ -196,11 +196,11 @@ Copy Scene is the narrow first part of "Repurposing a game moment" (Decisions): 
 |---|---|
 | Where | A **Copy Scene** button on a game scene's page (and on a scene step of a quest page), and MCP `quest_copy_scene` with the scene's game path and a name |
 | What it copies | The `.scene` as it is, into the project beside the quest's own scenes, under a new path. Lines keep their string ids, so their text in every language and the game's own voice keep working |
-| The story file | `scenes: <name>: { copy: <game path> }`, so a beat plays it with `scene: <name>` and the page shows where it came from. Each exit point of the copy is a way out: `go:` per exit, as for EDGEquest's own scenes |
+| The story file | `scenes: <name>: { copy: <game path> }`, so a beat plays it with `scene: <name>` and the page shows where it came from. Each exit point of the copy is a way out: `exits: { <exit>: <beat> }`; the others go on with the beat. `entry:` and `at:` when the worked-out ones are not right. As built |
 | What is found and shown (the leftovers) | In story words, on the beat page and in the checklist: the facts it sets and tests that belong to the old quest; its people and how each comes (a spawn set or spawned by the scene comes with it; a community or someone found in the world needs the old quest's people, so a warning); its place (a NodeRef of the old quest, kept, or `around_player` when V is alone or on the phone); its sounds; any journal entries it touches |
 | Cleaning, first build | Taken as agreed with the plan on 2026-12-16 (the reply did not name it; the owner can still change it): the first build shows the leftovers and changes nothing but the place; the modder sets the facts in an earlier beat, or edits the copy in REDcode (each step's raw link). A later build adds a choice per leftover (keep, drop, or make it the quest's own fact) |
 | Changing a line's words | Later: a changed line gets a new string id with the mod's text, loses the game's voice and gets a voice item in the checklist |
-| A copied phone call | Works as it is: the copy keeps its caller and its call facts |
+| A copied phone call | Works as it is: the copy keeps its caller and its call facts. A way out with "reject" in its name rings again, as the plan for calls has it, unless the story sends it to a beat |
 | Shipping game content | The modder's mod then carries a copy of the game's scene. Common in mods, but the page says so, and this repo's own test data never includes one |
 | Test | In-game test 12: copy `mq017_streetkid_chicken_test.scene` (V alone, 2 lines, 4 options) or a holocall scene into EDGEquest_Q2, play it from a beat, hear the game's own voice, and go on by each exit |
 

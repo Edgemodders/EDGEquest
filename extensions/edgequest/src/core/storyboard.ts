@@ -3,8 +3,9 @@
 // to, labelled with that choice. The VS Code Storyboard draws this; quest_describe gives it in words.
 
 import * as path from "path";
-import { DefaultRetry, alwaysGoes, mainOption, optionItemsPath, optionTag, readStory, storyChecklist, type Beat, type SceneItem, type Story, type StoryStep } from "./story";
+import { DefaultRetry, alwaysGoes, mainOption, optionItemsPath, optionTag, readStory, storyChecklist, type Beat, type SceneItem, type SceneSpec, type Story, type StoryStep } from "./story";
 import type { ChecklistItem } from "./checklist";
+import { AroundPlayer, copyPlace, leftovers, loadCopies, rejectedExits, type CopiedScene } from "./copyScene";
 import { readVoiceRecord, sceneItemsPath, sceneLines, spokenDiffers, takeFiles, takeStatus, type StoryLine, type TakeStatus } from "./voice";
 
 export interface BoardCard {
@@ -80,6 +81,7 @@ export function storyboard(story: Story, checklist: ChecklistItem[] = []): Board
       card.lines += countLines(spec.items);
       card.open += checklist.filter((i) => !i.done && i.found?.endsWith(`/${s.scene}`)).length;
       for (const g of goesWithChoice(spec.items)) arrows.push({ from: b.name, to: g.beat, choice: g.choice, scene: s.scene });
+      for (const [exit, beat] of spec.exits ?? []) arrows.push({ from: b.name, to: beat, choice: `exit ${exit}`, scene: s.scene });
       cut = alwaysGoes(spec.items);
     }
     if (!cut && !card.ending && b.next) arrows.push({ from: b.name, to: b.next });
@@ -146,7 +148,10 @@ export interface BoardModel {
     next?: string; follows?: string;
     /** Every step, in words; those after a scene whose every way out goes elsewhere never happen. */
     steps: { words: string; index: number; first: boolean; last: boolean; never: boolean; sound?: { kind: "music" | "sound"; event: string; on?: string } }[];
-    scenes: { name: string; call?: string; retry?: number; speakers: string[]; rows: BoardRow[]; lines: number }[];
+    scenes: { name: string; call?: string; retry?: number; speakers: string[]; rows: BoardRow[]; lines: number;
+      /** A copied game scene: what was read from it, or only where it is from until the quest is made once. */
+      copy?: { from: string; read: boolean; lines: number; options: number; people: string[]; place?: string; entry?: string; exits: { name: string; beat?: string; again?: boolean }[]; left: { text: string; serious: boolean }[] };
+    }[];
   }>;
   beatNames: { name: string; objective: string }[];
   checklist: { do: string; done: boolean; tool?: string }[];
@@ -233,6 +238,18 @@ function sceneRows(story: Story, name: string, record: ReturnType<typeof readVoi
   return { rows, lines: lines.length };
 }
 
+/** A copied scene on the beat page: its ways out, and what it still has from its old quest. */
+function copyModel(spec: SceneSpec, info?: CopiedScene): NonNullable<BoardModel["beats"][string]["scenes"][number]["copy"]> {
+  const known = info?.from === spec.copy ? info : undefined;
+  const place = known && copyPlace(known, spec.at);
+  const names = [...new Set([...(known?.exits ?? []), ...(spec.exits?.keys() ?? [])])];
+  return {
+    from: spec.copy!, read: !!known, lines: known?.lines ?? 0, options: known?.options ?? 0, people: known?.people.map((p) => p.name) ?? [],
+    ...(place ? { place: place === AroundPlayer ? "around V" : `at ${place}` } : {}), ...(spec.entry ?? known?.entry ? { entry: spec.entry ?? known!.entry } : {}),
+    exits: names.map((name) => ({ name, beat: spec.exits?.get(name), ...(known && rejectedExits(known).includes(name) ? { again: true } : {}) })), left: known ? leftovers(known, spec.at) : [],
+  };
+}
+
 /** The Storyboard's model of a story file's text; `file` places it in its project, for EDGEwave's record. */
 export function boardModel(text: string, file: string): BoardModel {
   const read = readStory(text);
@@ -245,6 +262,7 @@ export function boardModel(text: string, file: string): BoardModel {
   const record = readVoiceRecord(project, story.id);
   const board = storyboard(story, list.items);
   const beats: BoardModel["beats"] = {};
+  const copies = [...story.scenes.values()].some((s) => s.copy) ? loadCopies(project, story.id) : {};
   story.beats.forEach((b, i) => {
     let never = false;
     const steps = b.steps.map((s, i) => {
@@ -257,7 +275,7 @@ export function boardModel(text: string, file: string): BoardModel {
       name: b.name, objective: b.objective, marker: b.marker, next: b.next, follows: story.beats[i + 1]?.name, steps,
       scenes: scenes.map((s) => {
         const spec = story.scenes.get(s), call = spec?.call;
-        return { name: s, call, ...(call ? { retry: spec!.retry ?? DefaultRetry } : {}), speakers: call ? ["V", call] : ["V"], ...sceneRows(story, s, record) };
+        return { name: s, call, ...(call ? { retry: spec!.retry ?? DefaultRetry } : {}), speakers: call ? ["V", call] : ["V"], ...(spec?.copy ? { rows: [], lines: 0, copy: copyModel(spec, copies[s]) } : sceneRows(story, s, record)) };
       }),
     };
   });

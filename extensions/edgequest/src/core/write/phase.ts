@@ -5,6 +5,7 @@
 
 import type { Json } from "../graph";
 import type { Contact } from "../calls";
+import { AroundPlayer, copyPlace, rejectedExits, type CopiedScene } from "../copyScene";
 import { DefaultRetry, alwaysGoes, sceneGoes, type Story } from "../story";
 import { Instances, cname, entityRef, handle, Handle, nodeRef, resource } from "./wk";
 import { AreaLookup, Layout, QuestFileEntryIndex, CallInterruption, SceneEntry, SceneExit, SceneRejected, goExit } from "./layout";
@@ -57,7 +58,7 @@ export interface PhaseProblem {
 
 type End = { node: Built; out: string };
 
-export async function writePhase(story: Story, files: Layout, inst: Instances, areaOf: AreaLookup, callerOf: (scene: string) => Contact | undefined = () => undefined): Promise<{ root: Json; problems: PhaseProblem[] }> {
+export async function writePhase(story: Story, files: Layout, inst: Instances, areaOf: AreaLookup, callerOf: (scene: string) => Contact | undefined = () => undefined, copies: Record<string, CopiedScene> = {}): Promise<{ root: Json; problems: PhaseProblem[] }> {
   const g = new GraphBuilder(inst);
   const problems: PhaseProblem[] = [];
   const prefabs = new Set<string>();
@@ -84,10 +85,30 @@ export async function writePhase(story: Story, files: Layout, inst: Instances, a
   const toOutput: End[] = [];
   const jumps: { from: End; beat: string; to: string }[] = [];
   for (const b of story.beats) {
-    let tail: End = { node: starts.get(b.name)!.last, out: "Out" };
+    // What the next step follows: one step's output, or every way out of a copied scene that goes on.
+    let tail: End[] = [{ node: starts.get(b.name)!.last, out: "Out" }];
     const chain = (n: Built, into = "In", out = "Out") => {
-      g.connect(tail.node, tail.out, n, into);
-      tail = { node: n, out };
+      for (const t of tail) g.connect(t.node, t.out, n, into);
+      tail = [{ node: n, out }];
+    };
+    // A phone call: not while the phone is muted. Muted or rejected, it waits and rings again. Interrupted by a
+    // fight or a chase, the caller hangs up, and calls back once it is over.
+    const phone = async (scene: Built, entry: string, who: string, scenarios: string[], rejected: string[], after = DefaultRetry) => {
+      const muted = await g.node("questConditionNodeDefinition", {
+        condition: handle(await inst.make("questSystemCondition", { type: handle(await inst.make("questPhoneMuted_ConditionType", { groupName: cname(""), inverted: 0 })) })),
+      }, ["In"], ["True", "False"]);
+      chain(muted, "In", "False");
+      const later = await g.node("questPauseConditionNodeDefinition", {
+        condition: handle(await inst.make("questTimeCondition", { type: handle(await inst.make("questRealtimeDelay_ConditionType", { hours: 0, minutes: 0, seconds: Math.floor(after), miliseconds: Math.round((after % 1) * 1000) })) })),
+      }, ["In"], ["Out"]);
+      g.connect(muted, "True", later, "In");
+      g.connect(later, "Out", muted, "In");
+      chain(scene, entry);
+      for (const exit of rejected) g.connect(scene, exit, later, "In");
+      for (const c of scenarios) for (const [end, what] of [["INT", "end"], ["RET", "start"]] as const) {
+        const type = handle(await inst.make("questSetVar_NodeType", { factName: `holo_${who}_calls_v_${what}_activate`, value: 1, setExactValue: 1 }));
+        g.connect(scene, `${c} ${end}`, await g.node("questFactsDBManagerNodeDefinition", { type }, ["In"], ["Out"]), "In");
+      }
     };
     let ended = false, cut = false;
     for (const s of b.steps) {
@@ -116,6 +137,27 @@ export async function writePhase(story: Story, files: Layout, inst: Instances, a
           break;
         }
         case "scene": {
+          const spec = story.scenes.get(s.scene);
+          const copy = spec?.copy ? copies[s.scene] : undefined;
+          if (spec?.copy) {
+            // A copied game scene: its own ways in and out, where the game plays it or around V.
+            if (!copy) break; // make says why
+            const place = copyPlace(copy, spec.at);
+            const ref = /^[#$]/.test(place);
+            const entry = spec.entry ?? copy.entry;
+            const scenarios = copy.caller ? copy.callScenarios : [];
+            const n = await g.node("questSceneNodeDefinition", {
+              sceneFile: resource(files.scene(s.scene)),
+              sceneLocation: { $type: "scnWorldMarker", type: ref ? "NodeRef" : "Tag", tag: cname(ref ? "" : place || AroundPlayer), nodeRef: nodeRef(ref ? place : "") },
+            }, [entry], [...copy.exits, ...scenarios.flatMap((c) => [`${c} INT`, `${c} RET`])]);
+            const again = rejectedExits(copy).filter((e) => !spec.exits?.has(e));
+            if (copy.caller) await phone(n, entry, copy.caller, scenarios, again);
+            else chain(n, entry);
+            for (const [exit, to] of spec.exits ?? []) if (copy.exits.includes(exit)) jumps.push({ from: { node: n, out: exit }, beat: b.name, to });
+            tail = copy.exits.filter((e) => !spec.exits?.has(e) && !again.includes(e)).map((out) => ({ node: n, out }));
+            if (!tail.length) cut = true; // every way out goes to another beat
+            break;
+          }
           // A choice that says go: leaves the scene by its own exit, as game scenes branch (375 of 392 scene
           // nodes in 300 game phases have several outputs, 2026-10-23); the rest of the beat follows "end".
           const goes = story.scenes.get(s.scene) ? sceneGoes(story.scenes.get(s.scene)!) : [];
@@ -126,24 +168,8 @@ export async function writePhase(story: Story, files: Layout, inst: Instances, a
           const n = await g.node("questSceneNodeDefinition", { sceneFile: resource(files.scene(s.scene)), sceneLocation: location }, [SceneEntry], exits);
           if (!caller) chain(n, SceneEntry, SceneExit);
           else {
-            // A phone call: not while the phone is muted. Muted or rejected, it waits and rings again.
-            const muted = await g.node("questConditionNodeDefinition", {
-              condition: handle(await inst.make("questSystemCondition", { type: handle(await inst.make("questPhoneMuted_ConditionType", { groupName: cname(""), inverted: 0 })) })),
-            }, ["In"], ["True", "False"]);
-            chain(muted, "In", "False");
-            const after = story.scenes.get(s.scene)!.retry ?? DefaultRetry;
-            const later = await g.node("questPauseConditionNodeDefinition", {
-              condition: handle(await inst.make("questTimeCondition", { type: handle(await inst.make("questRealtimeDelay_ConditionType", { hours: 0, minutes: 0, seconds: Math.floor(after), miliseconds: Math.round((after % 1) * 1000) })) })),
-            }, ["In"], ["Out"]);
-            g.connect(muted, "True", later, "In");
-            g.connect(later, "Out", muted, "In");
-            chain(n, SceneEntry, SceneExit);
-            if (caller.rejectable) g.connect(n, SceneRejected, later, "In");
-            // Interrupted (combat, a chase): the caller hangs up, and calls back once it is over.
-            for (const [end, what] of [["INT", "end"], ["RET", "start"]] as const) {
-              const type = handle(await inst.make("questSetVar_NodeType", { factName: `holo_${caller.fact}_calls_v_${what}_activate`, value: 1, setExactValue: 1 }));
-              g.connect(n, `${CallInterruption} ${end}`, await g.node("questFactsDBManagerNodeDefinition", { type }, ["In"], ["Out"]), "In");
-            }
+            await phone(n, SceneEntry, caller.fact, [CallInterruption], caller.rejectable ? [SceneRejected] : [], story.scenes.get(s.scene)!.retry);
+            tail = [{ node: n, out: SceneExit }];
           }
           for (const to of goes) jumps.push({ from: { node: n, out: goExit(to) }, beat: b.name, to });
           if (alwaysGoes(story.scenes.get(s.scene)?.items ?? [])) cut = true; // nothing after it happens
@@ -177,9 +203,9 @@ export async function writePhase(story: Story, files: Layout, inst: Instances, a
       }
     }
     if (cut) continue;
-    if (ended) toOutput.push(tail);
-    else if (b.next) jumps.push({ from: tail, beat: b.name, to: b.next });
-    else toOutput.push(tail); // the last beat, with no ending: the quest stays open
+    if (ended) toOutput.push(...tail);
+    else if (b.next) for (const from of tail) jumps.push({ from, beat: b.name, to: b.next });
+    else toOutput.push(...tail); // the last beat, with no ending: the quest stays open
   }
 
   // Going on to another beat: this beat's objective is done, the next one's becomes active.

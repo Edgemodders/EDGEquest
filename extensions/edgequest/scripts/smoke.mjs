@@ -47,6 +47,19 @@ try {
     const scene = core.sceneMarkdown("hello", core.readScene(await back("scenes/hello.scene"))), phase = core.questMarkdown("a_call", core.readQuestFile(await back("a_call.questphase")));
     check(!made.problems.length && !made.findings.some((f) => f.level !== "info") && /judy \(to Player\): Hey V\./.test(scene) && /Player \(to judy\): Bye\./.test(scene) && /rejected \(7\)/.test(scene) && (scene.match(/end_done > 0/g) ?? []).length === 2,
       "a phone call is made and reads back: it rings, V can reject it, and each way out hangs up", made.problems.concat(made.findings.filter((f) => f.level !== "info")).map((x) => x.message).join(" | "));
+    // Copy Scene: a game call and a scene with V alone, copied as they are.
+    const all = await core.listGameFiles(bridge, ".scene"), find = (n) => all.find((p) => p.endsWith(`\\${n}.scene`) && !/\\versions\\/.test(p));
+    const call = find("mq017_streetkid_01_kirk_calling"), alone = find("mq017_streetkid_chicken_test");
+    let copies = "quest: Copies\nid: copies\nauthor: test\nbeats:\n  one:\n    objective: One\n    steps: [ done ]\n  two:\n    objective: Two\n    steps: [ failed ]\n";
+    for (const [name, from] of [["kirk", call], ["alone", alone]]) copies = core.addStep(core.addCopy(copies, name, from), "one", { scene: name });
+    const copyFile = path.join(contactsDir, "copies.quest.yaml");
+    fs.writeFileSync(copyFile, copies);
+    const copied = await core.makeQuest(contactsDir, copyFile, bridge, { cacheDir: contactsDir });
+    const made2 = path.join(contactsDir, "source", "archive", "mod", "test", "copies"), raw = path.join(contactsDir, "raw.scene");
+    await bridge.extract(call, raw);
+    const words = core.questMarkdown("copies", core.readQuestFile(JSON.parse((await bridge.fileToJson(path.join(made2, "copies.questphase"))).json))), read = core.loadCopies(contactsDir, "copies");
+    check(!copied.problems.length && fs.readFileSync(raw).equals(fs.readFileSync(path.join(made2, "scenes", "kirk.scene"))) && read.kirk?.caller === "kirk" && read.kirk.exits.join() === "End 0,call_rejected" && read.alone?.people.length === 1 && /Holocall INT → \d+/.test(words) && /call_rejected → \d+/.test(words) && copied.checklist.some((i) => i.found === "copy/kirk"),
+      "game scenes are copied byte for byte, played by their own ways in and out, and looked over for what their quest left in them", copied.problems.map((p) => p.message).join(" | "));
     check(/If phone muted/.test(phase) && /Wait until 30 seconds pass/.test(phase) && /rejected → \d+/.test(phase) && /Holocall INT → \d+, Holocall RET → \d+/.test(phase), "the quest rings again after a rejected or muted call, and around a fight");
   } finally {
     fs.rmSync(contactsDir, { recursive: true, force: true });

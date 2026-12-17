@@ -11,6 +11,8 @@ export interface PageHost {
   /** The file on disk a path stands for, when it is a project's own file rather than the game's. */
   local?(gamePath: string): string | undefined;
   index(): QuestIndex | undefined;
+  /** Copies a game scene into one of the project's quests. */
+  copyScene(gamePath: string): void;
   log(line: string): void;
 }
 
@@ -36,10 +38,11 @@ export class QuestPages {
         this.panel = undefined;
         this.history = [];
       });
-      this.panel.webview.onDidReceiveMessage((m: { open?: string; raw?: string; node?: string; back?: boolean; copy?: string }) => {
+      this.panel.webview.onDidReceiveMessage((m: { open?: string; raw?: string; node?: string; back?: boolean; copy?: string; copyScene?: string }) => {
         if (m.open) void this.open(m.open, true);
         else if (m.back && this.history.length) void this.open(this.history.pop()!, false);
         else if (m.raw) void openRaw(this.host.local?.(m.raw) ?? m.raw, m.node || undefined);
+        else if (m.copyScene) this.host.copyScene(m.copyScene);
         else if (m.copy) void vscode.env.clipboard.writeText(m.copy).then(() => vscode.window.setStatusBarMessage(`Copied ${m.copy}`, 2000));
       });
     }
@@ -69,7 +72,7 @@ export class QuestPages {
       <div class="kind">${esc(kind)}${quest?.title ? ` · <b>${esc(quest.title)}</b>` : ""}</div>
       <h1>${esc(gamePath.slice(gamePath.lastIndexOf("\\") + 1))}</h1>
       <div class="path">${esc(gamePath)}</div>
-      <div class="actions">${this.history.length ? `<button data-back="1">← Back</button>` : ""}<button data-raw="${esc(gamePath)}">Raw</button><button data-copy="${esc(gamePath)}">Copy path</button></div>
+      <div class="actions">${this.history.length ? `<button data-back="1">← Back</button>` : ""}<button data-raw="${esc(gamePath)}">Raw</button><button data-copy="${esc(gamePath)}">Copy path</button>${isGameScene(gamePath) ? copyButton(gamePath, "Copy Scene") : ""}</div>
       ${extra}
       ${parents.length ? `<div class="used">Played by: ${parents.slice(0, 12).map((f) => link(f.path)).join(", ")}${parents.length > 12 ? ` and ${parents.length - 12} more` : ""}</div>` : ""}
       <nav class="trail" hidden></nav>
@@ -93,7 +96,7 @@ export class QuestPages {
         rows.push(`<div class="step k-${s.kind}" id="n${s.id}" style="margin-left:${depth * 1.5}em">
           <span class="icon">${KindIcon[s.kind] ?? "·"}</span><span class="id">${s.id}</span>
           <span class="text">${text}${words.length ? `<span class="words"> “${words.map((w) => esc(w!)).join("”, “")}”</span>` : ""}</span>
-          ${next.length ? `<span class="next">${next.join(" ")}</span>` : ""}${rawLink(gamePath, s.path)}</div>`);
+          ${next.length ? `<span class="next">${next.join(" ")}</span>` : ""}${s.scene && isGameScene(s.scene) ? copyLink(s.scene) : ""}${rawLink(gamePath, s.path)}</div>`);
         if (s.inner) render(s.inner, depth + 1);
       }
     };
@@ -195,12 +198,13 @@ export class QuestPages {
     trailEl.querySelector(".crumb.here")?.scrollIntoView({ inline: "nearest", block: "nearest" });
   };
   document.addEventListener("click", (e) => {
-    const t = e.target.closest("[data-open],[data-raw],[data-back],[data-copy],[data-node],[data-crumb],[data-clear]");
+    const t = e.target.closest("[data-open],[data-raw],[data-back],[data-copy],[data-copyscene],[data-node],[data-crumb],[data-clear]");
     if (!t) return;
     if (t.dataset.open) vscode.postMessage({ open: t.dataset.open });
     else if (t.dataset.raw) vscode.postMessage({ raw: t.dataset.raw, node: t.dataset.rawNode });
     else if (t.dataset.back) vscode.postMessage({ back: true });
     else if (t.dataset.copy) vscode.postMessage({ copy: t.dataset.copy });
+    else if (t.dataset.copyscene) vscode.postMessage({ copyScene: t.dataset.copyscene });
     else if (t.dataset.clear) { trail = []; here = -1; drawTrail(); }
     else if (t.dataset.crumb !== undefined) {
       const i = Number(t.dataset.crumb);
@@ -223,6 +227,12 @@ export class QuestPages {
 function link(gamePath: string, label?: string): string {
   return `<a data-open="${esc(gamePath)}" title="${esc(gamePath)}">${esc(label ?? gamePath.slice(gamePath.lastIndexOf("\\") + 1))}</a>`;
 }
+
+/** One of the game's own scenes, which a quest can copy (a made file is a path on disk or under mod\\). */
+const isGameScene = (p: string) => /^(base|ep1)\\.+\.scene$/i.test(p);
+const CopyTip = "Copy this scene into one of your quests: it plays with the game's own voice and subtitles";
+const copyButton = (p: string, words: string) => `<button data-copyscene="${esc(p)}" title="${CopyTip}">${words}</button>`;
+const copyLink = (p: string) => `<a class="raw" data-copyscene="${esc(p)}" title="${CopyTip}">copy</a>`;
 
 /** A step's own Raw: the file opened at that node. */
 function rawLink(gamePath: string, node: string): string {

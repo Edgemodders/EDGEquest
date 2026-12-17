@@ -79,6 +79,67 @@ const check = (ok, what, detail = "") => {
   check(/questPhoneMuted_ConditionType/.test(JSON.stringify(phase)) && /"seconds":60/.test(JSON.stringify(phase)) && ["rejected", "Holocall INT", "Holocall RET"].every((n) => JSON.stringify(phase).includes(`"${n}"`)), "the phase rings again after 60 s when muted or rejected, and hangs up and calls back around a fight");
 }
 
+// Copy Scene: what a game scene brings along, the story's words for a copy, and how the quest plays it.
+{
+  const named = (v) => ({ $value: v });
+  const actor = (name, plan, params) => ({ actorName: name, acquisitionPlan: plan, actorId: { id: 0 }, ...params });
+  const quest = (id, q, to) => ({ $type: "scnQuestNode", nodeId: { id }, questNode: { HandleId: `q${id}`, Data: q }, outputSockets: [{ stamp: { name: 0, ordinal: 0 }, destinations: [{ nodeId: { id: to } }] }] });
+  const setVar = (id, fact, to) => quest(id, { $type: "questFactsDBManagerNodeDefinition", type: { HandleId: `t${id}`, Data: { $type: "questSetVar_NodeType", factName: fact, value: 1, setExactValue: 1 } } }, to);
+  const scene = (extra = {}, graph = []) => ({
+    actors: [], playerActors: [{ actorId: { id: 1 }, playerName: "Player" }], entryPoints: [{ name: named("Start 0"), nodeId: { id: 1 } }, { name: named("late"), nodeId: { id: 1 } }], exitPoints: [{ name: named("End 0"), nodeId: { id: 9 } }, { name: named("call_rejected"), nodeId: { id: 8 } }],
+    interruptionScenarios: [{ name: named("Default"), playingLinesBehavior: "Default" }], screenplayStore: { lines: [], options: [] }, locStore: {},
+    sceneGraph: { HandleId: "g", Data: { graph: [{ $type: "scnStartNode", nodeId: { id: 1 }, outputSockets: [] }, ...graph] } }, ...extra,
+  });
+  const from = "base\\quest\\minor_quests\\mq1\\scenes\\mq1_talk.scene";
+  const alone = core.readCopiedScene(from, scene());
+  check(alone.entries.join() === "Start 0,late" && alone.exits.join() === "End 0,call_rejected" && core.copyPlace(alone) === "around_player" && !core.leftovers(alone).length && !core.rejectedExits(alone).length, "a scene with V alone copies clean, around V");
+  const phone = core.readCopiedScene(from, scene({ actors: [actor("Kirk", "spawnSet", { spawnSetParams: { reference: named("#kirk_holo") } })], interruptionScenarios: [{ name: named("Holocall"), playingLinesBehavior: "Holocall" }] }, [setVar(2, "holo_kirk_calls_v_start_activate", 3), setVar(3, "mq1_refused", 9)]));
+  check(phone.caller === "kirk" && phone.callScenarios.join() === "Holocall" && phone.sets.join() === "mq1_refused" && core.copyPlace(phone) === "around_player" && core.rejectedExits(phone).join() === "call_rejected", "a copied call keeps its caller; the phone's own switches are not leftovers", JSON.stringify(phone.sets));
+  const peopled = { ...core.readCopiedScene(from, scene({ actors: [actor("Barman", "community", { communityParams: { reference: named("#bar_com") } }), actor("Guard", "spawnDespawn", {})] })), place: "#mq1_sm_bar" };
+  const left = core.leftovers(peopled);
+  check(peopled.people.map((p) => p.how).join() === "quest,scene,player" && core.copyPlace(peopled) === "#mq1_sm_bar" && left.filter((l) => l.serious).length === 2 && /Barman \(#bar_com\) is put there by the old quest/.test(left[0].text) && !core.leftovers(peopled, "V").some((l) => /plays at/.test(l.text)), "people and places of the old quest are said to be missing, and at: V moves the scene", left.map((l) => l.text).join(" | "));
+  const played = core.scenePlayedAt({ a: { $type: "questSceneNodeDefinition", sceneFile: { DepotPath: named(from.toUpperCase()) }, sceneLocation: { type: "NodeRef", nodeRef: named("#mq1_sm_bar") }, sockets: [{ HandleId: "1", Data: { type: "Input", name: named("Prefetch"), connections: [1] } }, { HandleId: "2", Data: { type: "Input", name: named("late"), connections: [1] } }] } }, from);
+  check(played.place === "#mq1_sm_bar" && played.entry === "late", "where and by which way in the game's quest plays it");
+
+  const story = `quest: C\nid: c\nauthor: me\nbeats:\n  one:\n    objective: One\n    steps: [ done ] # end\n  two:\n    objective: Two\n    steps: [ failed ]\n`;
+  let t = core.addStep(core.addCopy(story, "talk", from), "one", { scene: "talk" });
+  check(/steps: \[ \{ scene: talk \}, done \] # end/.test(t) && core.readStory(t).story.scenes.get("talk").copy === from, "a copy goes in the story, with a step before the beat's ending", t);
+  t = core.setExit(t, "talk", "call_rejected", "two");
+  const spec = core.readStory(t).story.scenes.get("talk");
+  check(spec.exits.get("call_rejected") === "two" && core.sceneGoes(spec).join() === "two" && !/exits/.test(core.setExit(t, "talk", "call_rejected")), "a way out goes to a beat, and back to going on", t);
+  const says = (extra) => core.readStory(t.replace(/(copy: .*)/, `$1\n    ${extra}`)).problems.map((p) => p.message).join(" ");
+  check(/at is V/.test(says("at: somewhere")) && /Unknown key "lines"/.test(says("lines: []")) && !says("at: V") && /names a game scene by its path/.test(core.readStory(t.replace(from, "mod\\x.scene")).problems[0]?.message ?? "") && /not one of the beats/.test(core.readStory(t.replace("call_rejected: two", "call_rejected: nine")).problems[0]?.message ?? ""), "a copy's mistakes are named");
+  check(core.copyName(from, []) === "mq1_talk" && core.copyName(from, ["mq1_talk"]) === "mq1_talk_2" && core.copyName("base\\8ug.scene", []) === "scene_8ug", "a copy is named after its file");
+
+  const inst = new core.Instances(async (type) => ({ $type: type }));
+  const nodesOf = async (text, info) => {
+    const s = core.readStory(text).story;
+    const p = core.cr2wJson((await core.writePhase(s, core.layout(s), inst, () => undefined, undefined, { talk: info })).root);
+    const q = core.readQuestFile(p), list = core.steps(q.graph, q.handles);
+    return { text: core.questMarkdown("p", q), scene: list.find((x) => x.scene), list };
+  };
+  const a = await nodesOf(t, phone);
+  const goesTo = (r, socket) => r.list.find((x) => x.id === r.scene.next.find((n) => n.socket === socket)?.node)?.text ?? "nowhere";
+  check(/becomes succeeded/.test(goesTo(a, "End 0")) && /becomes succeeded/.test(goesTo(a, "call_rejected")) && /If phone muted/.test(a.text) && /end_activate to 1/.test(goesTo(a, "Holocall INT")), "the quest goes on from each way out, and hangs a copied call up around a fight", a.scene.next.map((n) => `${n.socket}>${n.node}`).join());
+  const again = await nodesOf(core.setExit(t, "talk", "call_rejected"), phone);
+  check(/Wait until 1 minute|Wait until 60 seconds/.test(goesTo(again, "call_rejected")), "a rejected copied call rings again when the story sends it nowhere", goesTo(again, "call_rejected"));
+  const plain = await nodesOf(core.setExit(t, "talk", "call_rejected"), alone);
+  check(goesTo(plain, "End 0") === goesTo(plain, "call_rejected") && !/muted/.test(plain.text), "both ways out of a scene that is no call go on with the beat");
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "edgequest-copied-"));
+  try {
+    const file = path.join(dir, "c.quest.yaml");
+    const unread = core.boardModel(t, file).beats.one.scenes[0].copy;
+    fs.mkdirSync(path.join(dir, ".edgequest"));
+    fs.writeFileSync(path.join(dir, ".edgequest", "c.copies.json"), JSON.stringify({ version: 1, key: "k", scenes: { talk: phone } }));
+    const m = core.boardModel(t, file), copy = m.beats.one.scenes[0].copy;
+    check(!unread.read && unread.exits.map((e) => e.name).join() === "call_rejected" && copy.read && copy.exits.map((e) => `${e.name}:${e.beat ?? ""}:${e.again ?? ""}`).join() === "End 0::,call_rejected:two:true" && m.board.arrows.some((x) => x.to === "two" && x.choice === "exit call_rejected") && m.checklist.some((i) => /copied scene talk/.test(i.do)),
+      "the Storyboard shows a copy's ways out and arrows, and the checklist asks to look it over", JSON.stringify(m.checklist));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 // The Project view: what a project holds for EDGEquest.
 const proj = fs.mkdtempSync(path.join(os.tmpdir(), "edgequest-unit-"));
 try {
