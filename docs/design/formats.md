@@ -125,6 +125,10 @@ How the game marks an option, from 2,722 options in 579 sampled scenes and the g
 
 EDGEquest writes yellow from the story (worked out or `main:`), a lifepath as both blueline and quest condition, a check with `DeviceContentAssignment.Autoscaling` (power level `Character.ScaleToPlayerLevel`), a payment with `Pay` set too. In-game test 8 (2026-11-03) confirmed that paying takes the money and that a failed check shows locked; on 2026-12-04 a passed check (Body medium, 15 needed, V's 15) could be chosen and the quest went on (dimmed, `15 / 20`: V's value over the number needed; a passed check shows V's value alone). On the same day, with V's lifepath set to Nomad, the Corpo option was hidden.
 
+## Copying a game scene (Q2 study, 2026-12-17)
+
+Of 4,069 game scenes read (the contacts' own and the `versions` folders left out), 514 have V alone or on the phone, and 226 of those carry nothing of their old quest: no facts, journal entries, rewards, places or sounds. 145 of the clean ones are in files named for a call or a briefing. In a sample of 167 of all scenes, people come mostly by context (150), a community (124) or a spawn set (85); the scene brings its own in 46 places. Half of the sample have one way in (85), and 92 have one way out; 16 have none, so a quest could never go on after them.
+
 ## Phone calls (Q2 study, 2026-12-16)
 
 Every scene of the game outside its `versions` folders was read on game 2.51: 384 scenes talk to the phone, beside the contacts' own 88.

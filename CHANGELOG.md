@@ -26,6 +26,7 @@ What changed in EDGEquest, newest first. Add a line under **Unreleased** in the 
 
 **Fixed**
 
+- Three of the game's scenes could not be opened (`q105_06b_fingers_interrogation`, `sq006_01a_apartment_welcome` and `q302_01_escape_the_cz`): each has a step with an empty entry. They now read.
 - The Game Quests view showed only about half of the game's scenes (4,628 of 8,612): REDbridge gives at most 5,000 files for one search, and EDGEquest took that for all of them. It now lists every scene. Find Quest and the quest index were not affected.
 - A voice line whose `id` in the story file changed or was lost also lost its takes, which had to be voiced again. It now takes its old take back when its words are the same: making the quest, or Open Voice Lines, puts the old `id` back.
 - The Storyboard could stay on "Reading the story…" when it was opened while EDGEquest was busy, such as building the game's index: it now asks for the story again until it comes.

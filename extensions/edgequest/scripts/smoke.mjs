@@ -65,6 +65,8 @@ try {
     fs.rmSync(contactsDir, { recursive: true, force: true });
   }
   const scenes = await core.listGameFiles(bridge, ".scene");
+  const gap = core.readScene(JSON.parse((await bridge.toJson("base\\quest\\side_quests\\sq006\\scenes\\sq006_01a_apartment_welcome.scene")).json));
+  check(gap.lines.length > 0, "a scene whose device step has an empty entry reads", `${gap.lines.length} lines`);
   check(scenes.length > 8000 && scenes.includes("base\\quest\\holocalls\\judy\\judy_holocall.scene"), "every scene, past the 5,000 files a search gives", String(scenes.length));
 
   const read = async (p) => JSON.parse((await bridge.toJson(p)).json);

@@ -295,7 +295,7 @@ export function describeNode(n: QuestNode, h: Handles, incoming: QuestEdge[] = [
     case "questPhoneManagerNodeDefinition":
       if (t.$type === "questSendMessage_NodeType") return out("phone", `Send ${journal(t.msg, h, jr)}`);
       if (t.$type === "questAddRemoveContact_NodeType") {
-        const ps = (t.params ?? []).map((p: Json) => deref(p, h));
+        const ps = (t.params ?? []).map((p: Json) => deref(p, h)).filter(Boolean); // a few game nodes have an empty one
         return out("phone", ps.map((p: Json) => `${flag(p.addContact, true) ? "Add" : "Remove"} ${journal(p.contact, h, jr)}`).join("; "));
       }
       break;
@@ -336,7 +336,7 @@ export function describeNode(n: QuestNode, h: Handles, incoming: QuestEdge[] = [
       break;
     case "questItemManagerNodeDefinition":
       if (t.$type === "questAddRemoveItem_NodeType") {
-        const ps = (t.params ?? []).map((p: Json) => deref(p, h));
+        const ps = (t.params ?? []).map((p: Json) => deref(p, h)).filter(Boolean); // a few game nodes have an empty one
         return out("reward", ps.map((p: Json) => `${str(p.nodeType) === "RemoveItem" ? "Take" : "Give"} ${str(p.itemID)}${num(p.quantity, 1) !== 1 ? ` ×${num(p.quantity, 1)}` : ""}`).join("; "));
       }
       break;
@@ -344,7 +344,7 @@ export function describeNode(n: QuestNode, h: Handles, incoming: QuestEdge[] = [
       return out("world", `Send ${humanize(str(deref(d.event, h)?.$type))} to ${who(d.objectRef, refs, h)}`);
     case "questInteractiveObjectManagerNodeDefinition":
       if (t.$type === "questDeviceManager_NodeType") {
-        const ps = (t.params ?? []).map((p: Json) => deref(p, h));
+        const ps = (t.params ?? []).map((p: Json) => deref(p, h)).filter(Boolean); // a few game nodes have an empty one
         return out("world", ps.map((p: Json) => `${node(p.objectRef, refs)}: ${humanize(str(p.deviceAction))}`).join("; "));
       }
       break;
