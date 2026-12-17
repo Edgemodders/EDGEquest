@@ -45,6 +45,7 @@ const check = (ok, what, detail = "") => {
   const names = { "contacts/judy": { text: "Judy Alvarez" }, "contacts/regina_jones": { text: "Regina Jones" }, "contacts/muamar_el_capitan_reyes": { text: 'Muamar "El Capitan" Reyes' } };
   const who = (q, n = names) => core.findContact([judy, regina, cap], q, n)?.id;
   check([who("judy"), who("Judy Alvarez"), who("Regina"), who("El Capitan"), who("Regina", {}), who("Johnny"), who("")].join() === "judy,judy,reggie,muamar,reggie,,", "a caller is found by id, full name or a part of the name only they have");
+  check([regina, cap, judy, { ...judy, id: "cynthia", journal: "contacts/rachel_joestar_mq040" }].map((c) => core.contactName(c)).join() === "Regina Jones,Muamar El Capitan Reyes,Judy,Cynthia", "before the quest index is built, a name comes from the journal entry when it says more than the id");
 
   const story = `quest: A Call\nid: a_call\nauthor: me\nbeats:\n  one:\n    objective: Answer\n    steps: [ { scene: judy_calls }, done ]\nscenes:\n  judy_calls:\n    call: judy # who\n    lines:\n      - judy: Hey V.\n      - choice:\n          Hi.: [ { judy: "Good." } ]\n          Bye.: { main: yes, then: [ { judy: "Fine." }, { V: "Bye." } ] }\n`;
   const read = core.readStory(story);

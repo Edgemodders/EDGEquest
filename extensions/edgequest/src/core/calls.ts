@@ -91,9 +91,14 @@ export async function gameContacts(bridge: BridgeClient, cacheDir: string): Prom
 
 const plain = (s: string) => s.toLowerCase().replace(/["'.]/g, "").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
 
-/** A contact's name as the game shows it ("Regina Jones"), from the quest index; their id in words without it. */
+/** A contact's name as the game shows it ("Regina Jones"), from the quest index. Until that is built, in words
+ *  from their id, or from their journal entry when it says more ("reggie" is contacts/regina_jones). */
 export function contactName(c: Contact, names?: Record<string, { text?: string }>): string {
-  return (c.journal && names?.[c.journal]?.text) || c.id.split("_").map((w) => (w ? w[0].toUpperCase() + w.slice(1) : w)).join(" ");
+  const text = c.journal && names?.[c.journal]?.text;
+  if (text) return text;
+  const entry = c.journal?.split("/").pop() ?? "";
+  const from = !/\d/.test(entry) && entry.split("_").length > c.id.split("_").length ? entry : c.id;
+  return from.split("_").map((w) => (w ? w[0].toUpperCase() + w.slice(1) : w)).join(" ");
 }
 
 /** The contact a story means by call: their id, full name, or a part of their name only they have
