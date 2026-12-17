@@ -16,7 +16,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import {
   BridgeClient, buildIndex, checklistMarkdown, checkMarkdown, checkQuestMod, modFromArchive, modFromFolder, defaultCacheDir, findQuests, isGameFolder, isIndexCurrent, loadIndex, nonEmpty, questMarkdown, questOf, readQuestFile, readScene, resolveBridge, resolveGame,
-  assignVoiceIds, edgewaveLines, hasPrompt, readStory, readVoiceRecord, sceneMarkdown, storyChecklist, storyLines, storyboard, storyboardMarkdown, takeStatus, usedBy,
+  assignVoiceIds, edgewaveLines, hasPrompt, readStory, readVoiceRecord, sceneMarkdown, storyChecklist, storyLines, storyboard, storyboardMarkdown, takeBackTakes, takeStatus, usedBy,
   voiceArchiveDir, voiceFile, vscodeUserSettings, addBeat, beatNameFor, convertToBeats, deleteBeat, isProject, makeQuest, optionPath, renameObjective, setChoiceGo, setOption, setLineVoice, setPath, setThen,
   setTodoDone, storyTemplate, insertItem, moveItem, removeItem, addScene, writeSpeakingFiles, type QuestIndex, type SettingsReader,
 } from "../../../extensions/edgequest/src/core";
@@ -270,7 +270,7 @@ server.registerTool(
     description:
       "A story file's spoken lines, each with how it is spoken (voice: direction, and say with ElevenLabs v3 [tags]; text is the subtitle, without the line's tags, and say what is spoken: say:, or the line with its tags) and its take's status from EDGEwave's voice.json: none, made, or stale (the line changed since). " +
       "Gives the lines in the shape EDGEwave's voice_lines takes, with the project, quest and archiveDir to pass it; voice_lines with redo and one line regenerates that line. " +
-      "A line's id is stable only once it has a voice id: prepare: true writes one into every line of the story file first (comments kept). Make the quest after voicing so the checklist updates.",
+      "A line's id is stable only once it has a voice id: prepare: true writes one into every line of the story file first (comments kept), and a line whose voice id changed gets its old id and take back when its words are the same. Make the quest after voicing so the checklist updates.",
     inputSchema: {
       story: z.string().describe("A story file, <project>\\<id>.quest.yaml."),
       scene: z.string().optional().describe("Only this scene's lines."),
@@ -279,10 +279,14 @@ server.registerTool(
   },
   async ({ story: file, scene, prepare }) => {
     try {
-      let src = fs.readFileSync(file, "utf8");
+      let src = fs.readFileSync(file, "utf8"), takenBack = 0;
       if (prepare) {
-        const ids = assignVoiceIds(src, true);
-        if (ids.added) { src = ids.text; fs.writeFileSync(file, src, "utf8"); }
+        // First the lines whose voice id changed: they take their old takes back, not a new id.
+        const story = readStory(src).story;
+        const back = story ? takeBackTakes(src, story, readVoiceRecord(path.dirname(file), story.id), path.dirname(file)) : { text: src, lines: [] };
+        const ids = assignVoiceIds(back.text, true);
+        takenBack = back.lines.length;
+        if (ids.added || takenBack) { src = ids.text; fs.writeFileSync(file, src, "utf8"); }
       }
       const read = readStory(src);
       if (!read.story) return text(`The story file has problems:\n${read.problems.map((x) => `- ${x.line ? `line ${x.line}, ` : ""}${x.at}: ${x.message}`).join("\n")}`);
@@ -299,7 +303,7 @@ server.registerTool(
         project,
         archiveDir: voiceArchiveDir(read.story),
         voiceFile: record ? voiceFile(project, read.story.id) : "none yet",
-        summary: `${lines.length} lines: ${status.filter((s) => s === "made").length} with a current take, ${status.filter((s) => s === "stale").length} changed since their take, ${status.filter((s) => s === "none").length} with none; ${lines.filter((l) => !hasPrompt(l)).length} without a voice prompt; ${lines.filter((l) => !l.voice?.id).length} without a stable id.`,
+        summary: `${lines.length} lines: ${status.filter((s) => s === "made").length} with a current take, ${status.filter((s) => s === "stale").length} changed since their take, ${status.filter((s) => s === "none").length} with none; ${lines.filter((l) => !hasPrompt(l)).length} without a voice prompt; ${lines.filter((l) => !l.voice?.id).length} without a stable id.${takenBack ? ` ${takenBack} took back an old take: the line's voice id had changed and its words are the same.` : ""}`,
         lines: edgewaveLines(lines).map((l, k) => ({ ...l, status: status[k], stable: !!lines[k].voice?.id, path: lines[k].path })),
       });
     } catch (e) {
@@ -327,6 +331,7 @@ async function makeStory(file: string): Promise<string> {
   const lines = [
     r.problems.length ? `Not made: ${r.problems.length} problem(s):\n${r.problems.map((x) => `- ${x.line ? `line ${x.line}, ` : ""}${x.at}: ${x.message}`).join("\n")}` : `Made: ${r.files.map((f) => `${f.file} (${f.result})`).join(", ")}.`,
     ...r.findings.filter((f) => f.level !== "info").map((f) => `- quest_check ${f.level}: ${f.message}`),
+    r.takenBack?.length ? `${r.takenBack.length} line(s) took back an old voice take: their voice id had changed and their words are the same.` : "",
     r.storyUpdated ? "The story file was updated (voice ids, checklist)." : "",
   ];
   return lines.filter(Boolean).join("\n");

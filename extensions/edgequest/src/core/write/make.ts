@@ -18,7 +18,7 @@ import { layout, type AreaLookup, type Layout, type PlaceLookup } from "./layout
 import { writePhase } from "./phase";
 import { writeScene } from "./scene";
 import { writeOnscreens, writeSubtitleMap, writeSubtitles, writeVoiceoverMap } from "./texts";
-import { assignVoiceIds, readVoiceRecord, voiceOverEntries } from "../voice";
+import { assignVoiceIds, readVoiceRecord, takeBackTakes, voiceOverEntries, type StoryLine } from "../voice";
 import { Instances, cr2wJson } from "./wk";
 import { customSoundNames, soundEvents } from "../soundEvents";
 import { defaultCacheDir } from "../config";
@@ -40,6 +40,8 @@ export interface MakeResult {
   checklist: ChecklistItem[];
   /** The story file was updated: the checklist items EDGEquest found, or ids for new voice: blocks. */
   storyUpdated?: boolean;
+  /** Lines whose voice id had changed and that took back their old take (takeBackTakes). */
+  takenBack?: StoryLine[];
 }
 
 export interface MakeOptions {
@@ -86,9 +88,13 @@ export async function makeQuest(project: string, storyFile: string, bridge: Brid
   let read = readStory(text);
   result.problems.push(...read.problems);
   if (!read.story) return result;
+  // A line whose voice id changed takes its old take back, when the words are the same.
+  const back = takeBackTakes(text, read.story, readVoiceRecord(project, read.story.id), project);
+  if (back.lines.length) { text = back.text; result.takenBack = back.lines; }
   // A voice: block gets its id before anything is made from it, so its line's id never changes again.
   const ids = assignVoiceIds(text);
-  if (ids.added) { text = ids.text; read = readStory(text); }
+  if (ids.added) text = ids.text;
+  if (ids.added || back.lines.length) read = readStory(text);
   if (!read.story) { result.problems.push(...read.problems); return result; }
   const story = (result.story = read.story);
   result.checklist = story.todo;
@@ -187,7 +193,7 @@ export async function makeQuest(project: string, storyFile: string, bridge: Brid
   const sounds = { game: await soundEvents(bridge, options.cacheDir ?? defaultCacheDir()).catch(() => undefined), custom: customSoundNames(project) };
   const list = syncChecklist(text, findStandIns(story, record, sounds.game && { game: sounds.game, custom: sounds.custom }, project));
   result.checklist = list.items;
-  if (list.changed || ids.added) { fs.writeFileSync(storyFile, list.text, "utf8"); result.storyUpdated = true; }
+  if (list.changed || ids.added || back.lines.length) { fs.writeFileSync(storyFile, list.text, "utf8"); result.storyUpdated = true; }
 
   if (!options.noCheck) result.findings = (await checkQuestMod(modFromFolder(project), bridge, options.index)).findings;
   return result;

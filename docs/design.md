@@ -162,7 +162,7 @@ Asked for by the owner on 2026-10-29: a quest runs code from REDnode packages, s
 
 ## Phone calls and Copy Scene
 
-**A draft, not agreed.** The last two parts of Q2. The owner asked for the plans on 2026-12-06; they are agreed in chat before anything is built. The game facts were read from game 2.5's files on 2026-12-06; nothing here has been tried in the game yet.
+**Agreed 2026-12-16** (the owner, on the Overnight Results page): a rejected or muted call rings again after 60 seconds by default, and phone calls come before Copy Scene. The last two parts of Q2; the owner asked for the plans on 2026-12-06. The game facts were read from game 2.5's files on 2026-12-06; nothing here has been tried in the game yet.
 
 ### What the game does for a phone call (read 2026-12-06)
 
@@ -180,7 +180,7 @@ Asked for by the owner on 2026-10-29: a quest runs code from REDnode packages, s
 |---|---|
 | The story file | As it reads today: `scenes: <name>: { call: judy, lines: [...] }`, lines by V and the caller, choices as in any scene. `call:` names one of the 68 contacts. A beat plays it with `scene: <name>`, as any scene |
 | What make writes | A scene placed `around_player` (checked: 156 game scenes use it), the caller as the game's holo actor for that contact (its NodeRef, entry and voice tag read from the contact's own holocall scene through REDbridge), caller lines marked as holocall lines (`isHolocallSpeaker`, `Vo_Expression_Phone`), and the call's facts around the lines as in the example |
-| If V rejects or the phone is muted | **Question for the owner.** Proposal: the beat waits and the call rings again after a while (a `retry:` time, 60 s by default). The other choice: `rejected: <beat>` goes on to another beat, as the game sends a text instead |
+| If V rejects or the phone is muted | The beat waits and the call rings again after a while (a `retry:` time, 60 s by default; agreed 2026-12-16). Not built: `rejected: <beat>`, which would go on to another beat, as the game sends a text instead |
 | The Storyboard | A scene's **phone call with** picker lists the 68 contacts by name; the caller's lines get their speaker from it |
 | Voice | The caller's lines are voiced through EDGEwave like anyone else's. Whether the game puts its phone filter on a mod's own `.wem` is *unverified*: in-game test 11 shows it |
 | Checks | `call:` is a known contact; only V and the caller speak; a warning when the contact's phase is not running yet in the story (some contacts only call after their quest; *unverified* which) |
@@ -198,13 +198,13 @@ Copy Scene is the narrow first part of "Repurposing a game moment" (Decisions): 
 | What it copies | The `.scene` as it is, into the project beside the quest's own scenes, under a new path. Lines keep their string ids, so their text in every language and the game's own voice keep working |
 | The story file | `scenes: <name>: { copy: <game path> }`, so a beat plays it with `scene: <name>` and the page shows where it came from. Each exit point of the copy is a way out: `go:` per exit, as for EDGEquest's own scenes |
 | What is found and shown (the leftovers) | In story words, on the beat page and in the checklist: the facts it sets and tests that belong to the old quest; its people and how each comes (a spawn set or spawned by the scene comes with it; a community or someone found in the world needs the old quest's people, so a warning); its place (a NodeRef of the old quest, kept, or `around_player` when V is alone or on the phone); its sounds; any journal entries it touches |
-| Cleaning, first build | **Question for the owner.** Proposal: the first build shows the leftovers and changes nothing but the place; the modder sets the facts in an earlier beat, or edits the copy in REDcode (each step's raw link). A later build adds a choice per leftover (keep, drop, or make it the quest's own fact) |
+| Cleaning, first build | Taken as agreed with the plan on 2026-12-16 (the reply did not name it; the owner can still change it): the first build shows the leftovers and changes nothing but the place; the modder sets the facts in an earlier beat, or edits the copy in REDcode (each step's raw link). A later build adds a choice per leftover (keep, drop, or make it the quest's own fact) |
 | Changing a line's words | Later: a changed line gets a new string id with the mod's text, loses the game's voice and gets a voice item in the checklist |
 | A copied phone call | Works as it is: the copy keeps its caller and its call facts |
 | Shipping game content | The modder's mod then carries a copy of the game's scene. Common in mods, but the page says so, and this repo's own test data never includes one |
 | Test | In-game test 12: copy `mq017_streetkid_chicken_test.scene` (V alone, 2 lines, 4 options) or a holocall scene into EDGEquest_Q2, play it from a beat, hear the game's own voice, and go on by each exit |
 
-### The order, if agreed
+### The order (agreed 2026-12-16)
 
 Phone calls first (smaller, and Copy Scene's phone calls use the same facts), then Copy Scene, each with its smoke checks, story page and checklist items; in-game tests 11 and 12; then a 0.2.0 release with what is on main now.
 

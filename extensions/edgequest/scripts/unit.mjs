@@ -155,6 +155,45 @@ try {
     const every = core.assignVoiceIds(storyNow, true);
     const after = core.readStory(every.text).story;
     check(every.added === 2 && core.storyLines(after).every((l) => l.voice?.id), "preparing for voicing gives every line a voice id, and nothing else", `${every.added} added`);
+    // A line whose voice id changed takes its old take back when the words are the same (#7, EQ20).
+    {
+      const vp = fs.mkdtempSync(path.join(os.tmpdir(), "edgequest-take-"));
+      try {
+        const lines = core.storyLines(after), old = lines.map((l) => l.voice.id);
+        const rec = { edgewave: "voice", quest: after.id, lines: {} };
+        for (const [i, l] of lines.entries()) {
+          const f = `source/raw/edgewave/voice/${after.id}/take${i}.wav`;
+          fs.mkdirSync(path.dirname(path.join(vp, f)), { recursive: true });
+          fs.writeFileSync(path.join(vp, f), "x");
+          const [e] = core.edgewaveLines([l]);
+          rec.lines[l.id] = { scene: l.scene, speaker: l.speaker, text: e.text, say: e.say, direction: e.direction, female: f, made: "2026-11-06T10:00:00Z" };
+        }
+        const ids = (t) => core.storyLines(core.readStory(t).story).map((l) => l.voice?.id);
+        const take = (t, r = rec) => core.takeBackTakes(t, core.readStory(t).story, r, vp);
+        check(take(every.text).lines.length === 0 && take(every.text).text === every.text, "lines that have their takes are left alone");
+        let lost = every.text;
+        old.forEach((id, i) => { lost = lost.replace(`id: ${id}`, `id: zz${i}q`); });
+        const t0 = Date.now(), back = take(lost), took = Date.now() - t0;
+        check(ids(lost).join() !== old.join() && ids(back.text).join() === old.join() && back.text === every.text && took < 3000, "lines whose voice id changed get their old ids back, so their takes, and the file is as it was", `${back.lines.length} of ${old.length}, ${took} ms`);
+        const gone = take(storyNow.replace(/\n\s+id: \w+(?=\r?\n)/, "").replace(/\n\s+voice: ?(?=\r?\n\s+-)/, ""));
+        check(gone.lines.length >= 1 && gone.lines.every((l) => old.includes(l.voice.id)), "a line whose voice id is gone takes its old take back too", `${gone.lines.length}`);
+        const other = core.storyLines(core.readStory(lost).story)[0];
+        const reworded = core.setLine(lost, other.path, { text: "Quite other words." });
+        check(!take(reworded).lines.some((l) => l.text === "Quite other words."), "a line with other words does not take a take");
+        const tagged = core.setLineVoice(lost, other.path, { say: `[softly] ${core.subtitleText(other.text)}` });
+        const tb = take(tagged), tl = core.storyLines(core.readStory(tb.text).story)[0];
+        check(tl.voice.id === old[0] && core.takeStatus(tl, rec) === "stale", "a delivery tag added since: the take comes back as stale, not lost");
+        const newer = core.lineKey(after, lines[0].scene, "", "nnnn");
+        const two = { ...rec, lines: { ...rec.lines, [newer]: { ...rec.lines[lines[0].id], made: "2026-11-07T10:00:00Z" } } };
+        check(ids(take(lost, two).text)[0] === "nnnn", "of two old takes with the same words the newest comes back");
+        const tagNewer = { ...rec, lines: { ...rec.lines, [newer]: { ...rec.lines[lines[0].id], say: `[loudly] ${core.subtitleText(lines[0].text)}`, made: "2026-11-07T10:00:00Z" } } };
+        check(ids(take(lost, tagNewer).text)[0] === old[0], "a take of the line exactly as it is comes back before a newer one with other tags");
+        fs.rmSync(path.join(vp, "source"), { recursive: true });
+        check(take(lost).lines.length === 0 && take(lost, undefined).lines.length === 0, "a take whose files are gone, or no record at all, changes nothing");
+      } finally {
+        fs.rmSync(vp, { recursive: true, force: true });
+      }
+    }
     // A sound in a scene is not a line: Generate on such a scene left the file unreadable in 0.1.0.
     const withSound = core.insertItem(core.insertItem(storyNow, leave, 0, { sound: "edgewave_test" }), ["scenes", "arrival"], 1, { sound: "sa_airdrop_package_land" });
     const voiced = core.assignVoiceIds(withSound, true);

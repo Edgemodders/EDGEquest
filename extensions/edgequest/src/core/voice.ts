@@ -16,7 +16,7 @@ import * as fs from "fs";
 import * as path from "path";
 import { isMap, isScalar, isSeq, parseDocument, type Document } from "yaml";
 import type { SceneItem, SceneSpec, Story } from "./story";
-import { stableId } from "./write/wk";
+import { fnv1a64, stableId } from "./write/wk";
 
 export interface LineVoice {
   /** Short and stable: the line's locstring id comes from it. */
@@ -88,6 +88,8 @@ export interface VoiceTake {
   text?: string;
   say?: string;
   direction?: string;
+  /** When EDGEwave made it, as an ISO date. */
+  made?: string;
   female?: string;
   male?: string;
   /** The game paths of the take's .wem files, once EDGEwave's .wem step made them (Wwise 2023.1.14): under
@@ -119,10 +121,13 @@ export type TakeStatus = "none" | "made" | "stale";
 export function takeStatus(line: StoryLine, record?: VoiceRecord): TakeStatus {
   const t = record?.lines[line.id];
   if (!t || !(t.female || t.male)) return "none";
-  // EDGEwave keeps what it was given: the subtitle as text, and the spoken words as say (edgewaveLines).
-  const same = t.text === subtitleText(line.text) && (t.say ?? "") === (spokenText(line) ?? "") && (t.direction ?? "") === (line.voice?.direction ?? "");
-  return same ? "made" : "stale";
+  return isCurrent(line, t) ? "made" : "stale";
 }
+
+/** A take of the line as it is. EDGEwave keeps what it was given: the subtitle as text, and the spoken words
+ *  as say (edgewaveLines). */
+const isCurrent = (line: StoryLine, t: VoiceTake) =>
+  t.text === subtitleText(line.text) && (t.say ?? "") === (spokenText(line) ?? "") && (t.direction ?? "") === (line.voice?.direction ?? "");
 
 // ---- voice in the game (EQ10) ------------------------------------------------------------------------
 // A line plays its voice in the game through a voice-over map (locVoiceoverMap, loaded by ArchiveXL's
@@ -239,4 +244,87 @@ export function assignVoiceIds(text: string, everyLine = false): { text: string;
   };
   for (const l of lists) walk(l, give(doc));
   return added ? { text: doc.toString({ lineWidth: 0 }), added } : { text, added: 0 };
+}
+
+// ---- an old take taken back (EDGEquest #7, EQ20) -------------------------------------------------------
+// EDGEwave keeps a take by the line's locstring id, which comes from the line's voice id. A line whose voice id
+// changed or went (seen once, 2026-11-06; an undo or an edit by hand can do it) loses its take, though the take
+// and its files are still there. Such a line gets its old voice id back when the words are the same.
+
+const Prime = 0x100000001b3n;
+const Letters = "abcdefghijklmnopqrstuvwxyz";
+const IdChars = `${Letters}0123456789`;
+const u64 = (n: bigint) => BigInt.asUintN(64, n);
+/** The prime's inverse mod 2^64: undoes one step of FNV-1a. */
+const PrimeInverse = (() => { let x = 1n; for (let i = 0; i < 6; i++) x = u64(x * (2n - Prime * x)); return x; })();
+
+/** The voice ids some takes were made under. A take's key is a hash, so it is found by trying every id
+ *  EDGEquest gives (a letter and three letters or digits); the last letter comes from the key itself. */
+function voiceIdsOf(story: { id: string }, scene: string, keys: string[]): Map<string, string> {
+  const want = new Map<bigint, string[]>();
+  // stableId drops the top bit, so a key has two hashes it can come from. The last step is (h ^ char) * prime:
+  // undone, all but the low byte is the state before the last character.
+  for (const key of keys) for (const top of [0n, 1n << 63n]) {
+    const before = u64((BigInt(key) | top) * PrimeInverse);
+    want.set(before >> 8n, [...(want.get(before >> 8n) ?? []), key]);
+  }
+  const found = new Map<string, string>();
+  const step = (h: bigint, c: string) => u64((h ^ BigInt(c.charCodeAt(0))) * Prime);
+  const start = BigInt(fnv1a64(`edgequest/${story.id}/${scene}/voice/`));
+  for (const a of Letters) {
+    const h1 = step(start, a);
+    for (const b of IdChars) {
+      const h2 = step(h1, b);
+      for (const c of IdChars) {
+        const near = want.get(step(h2, c) >> 8n);
+        if (!near) continue;
+        for (const d of IdChars) for (const key of near) if (lineKey(story, scene, "", a + b + c + d) === key) found.set(key, a + b + c + d);
+      }
+    }
+  }
+  return found;
+}
+
+/** Gives lines that lost their take their old voice id back: a line with no take in EDGEwave's record, and a
+ *  take in the record that no line uses, by the same speaker in the same scene and with the same words. A
+ *  take of the line exactly as it is wins, then the newest. Delivery tags and the direction may differ: the take then shows as stale, not lost.
+ *  project: where the takes' WAVs are; a take whose files are gone is left alone. */
+export function takeBackTakes(text: string, story: Story, record: VoiceRecord | undefined, project: string): { text: string; lines: StoryLine[] } {
+  const none = { text, lines: [] as StoryLine[] };
+  if (!record) return none;
+  const all = storyLines(story);
+  const used = new Set(all.map((l) => l.id));
+  const has = (t: VoiceTake) => [t.female, t.male].some((f) => !!f && fs.existsSync(path.join(project, f)));
+  const spare = Object.entries(record.lines).filter(([id, t]) => /^\d+$/.test(id) && !used.has(id) && has(t)).sort(([, a], [, b]) => (b.made ?? "").localeCompare(a.made ?? ""));
+  if (!spare.length) return none;
+  const said = (t: string) => words(t) || subtitleText(t);
+  const wanted: { line: StoryLine; keys: string[] }[] = [];
+  for (const line of all) {
+    if (takeStatus(line, record) !== "none") continue;
+    const keys = spare.filter(([, t]) => t.scene === line.scene && t.speaker === line.speaker && t.text === subtitleText(line.text) && said(t.say || t.text || "") === said(spokenText(line) ?? line.text))
+      .sort(([, a], [, b]) => Number(isCurrent(line, b)) - Number(isCurrent(line, a))).map(([id]) => id);
+    if (keys.length) wanted.push({ line, keys });
+  }
+  if (!wanted.length) return none;
+  const ids = new Map<string, string>();
+  for (const scene of new Set(wanted.map((w) => w.line.scene))) {
+    const keys = [...new Set(wanted.filter((w) => w.line.scene === scene).flatMap((w) => w.keys))];
+    for (const [key, id] of voiceIdsOf(story, scene, keys)) ids.set(key, id);
+  }
+  const doc = parseDocument(text);
+  const lines: StoryLine[] = [];
+  const given = new Set<string>();
+  for (const { line, keys } of wanted) {
+    const key = keys.find((k) => ids.has(k) && !given.has(k));
+    const item = key && doc.getIn(line.path, true);
+    if (!key || !isMap(item)) continue;
+    given.add(key);
+    const id = ids.get(key)!;
+    const v = item.get("voice", true);
+    if (!isMap(v)) item.set("voice", doc.createNode({ id }));
+    else if (v.has("id")) v.set("id", id);
+    else v.items.unshift(doc.createPair("id", id) as never);
+    lines.push({ ...line, id: key, voice: { ...line.voice, id } });
+  }
+  return lines.length ? { text: doc.toString({ lineWidth: 0 }), lines } : none;
 }

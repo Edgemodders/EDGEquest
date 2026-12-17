@@ -147,7 +147,8 @@ export class QuestMaker implements vscode.Disposable {
     }
     const written = r.files.filter((f) => f.result === "written" || f.result === "removed").length;
     const open = r.checklist.filter((i) => !i.done).length;
-    const msg = `${name} made${written ? ` (${written} file${written === 1 ? "" : "s"} changed)` : ", no changes"}${open ? `; ${open} on the checklist` : ""}.`;
+    const back = r.takenBack?.length ?? 0;
+    const msg = `${name} made${written ? ` (${written} file${written === 1 ? "" : "s"} changed)` : ", no changes"}${back ? `; ${back} line${back === 1 ? "" : "s"} took back ${back === 1 ? "its" : "their"} old voice take` : ""}${open ? `; ${open} on the checklist` : ""}.`;
     this.last.set(key, { text: `$(check) EDGEquest: made ${time}${open ? ` · ${open} to do` : ""}`, tooltip: `${msg}\nClick for the made files.`, problems: false });
     this.host.log(msg);
     if (asked) void vscode.window.showInformationMessage(`EDGEquest: ${msg}`);

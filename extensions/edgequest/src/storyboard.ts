@@ -8,9 +8,9 @@ import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
 import {
-  type BoardModel, setPath, addBeat, addOption, addScene, assignVoiceIds, boardModel, convertToBeats, deleteBeat, edgewaveLines, insertItem, moveItem, moveOption, readStory, removeItem, removeOption, setOption, type OptionChange,
+  type BoardModel, setPath, addBeat, addOption, addScene, assignVoiceIds, boardModel, convertToBeats, deleteBeat, edgewaveLines, insertItem, moveItem, moveOption, readStory, readVoiceRecord, removeItem, removeOption, setOption, type OptionChange,
   renameObjective, renameOption, sceneLines, setChoiceGo, setLine, setLineVoice, setThen, setTodoDone,
-  voiceArchiveDir, soundOnProblem, StoryEditError,
+  takeBackTakes, voiceArchiveDir, soundOnProblem, StoryEditError,
 } from "./core";
 
 type Path = (string | number)[];
@@ -276,7 +276,12 @@ export class StoryboardEditor implements vscode.CustomTextEditorProvider {
       if (pick) void vscode.commands.executeCommand("workbench.extensions.search", "edgemodders.edgewave");
       return;
     }
-    await this.edit(document, (t) => assignVoiceIds(t, true).text);
+    const project = path.dirname(document.uri.fsPath);
+    await this.edit(document, (t) => {
+      // First the lines whose voice id changed: they take their old takes back, not a new id.
+      const s = readStory(t).story;
+      return assignVoiceIds(s ? takeBackTakes(t, s, readVoiceRecord(project, s.id), project).text : t, true).text;
+    });
     const story = readStory(document.getText()).story;
     const spec = story?.scenes.get(scene);
     if (!story || !spec) throw new StoryEditError("Fix the story file's problems first: they are listed at the top of the Storyboard.");

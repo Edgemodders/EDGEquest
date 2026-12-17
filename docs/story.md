@@ -137,7 +137,7 @@ A line can say how it is spoken, for voicing it later with EDGEwave:
         say: "[quietly] Here it is."
 ```
 
-`direction` is plain words for a voice actor or a text-to-speech service. EDGEquest adds the line's `id` itself when it makes the quest: leave it as it is, since a voice take is kept by it.
+`direction` is plain words for a voice actor or a text-to-speech service. EDGEquest adds the line's `id` itself when it makes the quest: leave it as it is, since a voice take is kept by it. If a line's `id` changes or goes all the same, the line takes its old take back the next time you make the quest or open EDGEwave's Voice Lines from the Storyboard, as long as its words are the same: EDGEquest puts the old `id` back.
 
 **Tags in the line.** A line can carry ElevenLabs v3 delivery tags in square brackets, such as `[softly]` or `[sighs]`. They are spoken, and left out of the subtitle. EDGEwave converts them for other services:
 
