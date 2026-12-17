@@ -16,6 +16,19 @@ const check = (ok, what, detail = "") => {
   if (!ok) failures++;
 };
 
+// The game's file list: the bridge gives at most 5,000 files a search, so a cut answer is asked again in parts.
+{
+  const game = [...Array(7000).keys()].map((i) => `base\\q\\s${i}${"abcxyz019_"[i % 10]}.scene`).concat([...Array(3000).keys()].map((i) => `base\\q\\r${i}.scenerid`)).sort();
+  const asked = [];
+  const capped = { search: async (q) => { asked.push(q); const hit = game.filter((n) => n.includes(q)); return { total: hit.length, items: hit.slice(0, 5000).map((name) => ({ name })) }; } };
+  const all = await core.listGameFiles(capped, ".scene");
+  check(all.length === 7000 && all.every((n) => n.endsWith(".scene")), "every .scene is listed when the bridge cuts the search at 5,000", `${all.length} of 7000, ${asked.length} searches`);
+  const few = { search: async (q) => { asked.length = 0; asked.push(q); return { total: 1, items: [{ name: "a.quest" }] }; } };
+  check((await core.listGameFiles(few, ".quest")).join() === "a.quest" && asked.length === 1, "a whole answer is not asked again");
+  const never = { search: async () => ({ total: 9000, items: game.slice(0, 5000).map((name) => ({ name })) }) };
+  check(await core.listGameFiles(never, ".scene").then(() => false, (e) => /too many \.scene files/.test(e.message)), "a list that stays cut is an error, not a short list");
+}
+
 // The Project view: what a project holds for EDGEquest.
 const proj = fs.mkdtempSync(path.join(os.tmpdir(), "edgequest-unit-"));
 try {

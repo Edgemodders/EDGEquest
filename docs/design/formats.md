@@ -99,7 +99,7 @@ What a new quest needs to send V somewhere, checked against the game files, the 
 
 ## The smallest scenes (Q2 study, 2026-10-21)
 
-A scan of the game's 4,627 `.scene` files (4 failed to read): 102 have V as the only actor, 96 of them with a choice. The smallest with lines and a choice is `mq017_streetkid_chicken_test.scene` (2 lines, 4 options); the smallest phone call is `courier_sandbox_holocall_ambush.scene` (5 lines). What a scene with V alone holds:
+A scan of 4,627 of the game's 8,612 `.scene` files (the rest were missed: REDbridge gives at most 5,000 files a search, found 2026-12-16; 4 failed to read): 102 have V as the only actor, 96 of them with a choice. The smallest with lines and a choice is `mq017_streetkid_chicken_test.scene` (2 lines, 4 options); the smallest phone call is `courier_sandbox_holocall_ambush.scene` (5 lines). What a scene with V alone holds:
 
 | Part | Content |
 |---|---|
@@ -127,7 +127,7 @@ EDGEquest writes yellow from the story (worked out or `main:`), a lifepath as bo
 
 ## Music and sound in quests (Q4 study, 2026-10-24)
 
-A sample of 300 of the 3,837 quest phases and 150 of the 4,627 scenes, read through REDbridge on game 2.31:
+A sample of 300 of the 3,837 quest phases and 150 of 4,627 scenes (the game has 8,612), read through REDbridge on game 2.31:
 
 | Where | Class | Fields | Seen |
 |---|---|---|---|

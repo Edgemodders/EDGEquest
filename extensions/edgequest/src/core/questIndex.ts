@@ -110,9 +110,17 @@ export async function isIndexCurrent(idx: QuestIndex, bridge: BridgeClient): Pro
 /** Every game path with one of the extensions, through the archive search. */
 export async function listGameFiles(bridge: BridgeClient, ...exts: string[]): Promise<string[]> {
   const out = new Set<string>();
+  // The bridge gives at most 5,000 files however many are asked for, and total says how many there are:
+  // ".scene" has 9,397, with the .scenerid files (2026-12-16). A cut answer is asked again per last letter
+  // of the name.
+  const add = async (query: string): Promise<boolean> => {
+    const r = await bridge.search(query, 100000);
+    for (const f of r.items) if (f.name.toLowerCase().endsWith(query)) out.add(f.name);
+    return r.items.length >= r.total;
+  };
   for (const ext of exts) {
-    const r = await bridge.search(ext, 100000);
-    for (const f of r.items) if (f.name.toLowerCase().endsWith(ext)) out.add(f.name);
+    if (await add(ext)) continue;
+    for (const c of "abcdefghijklmnopqrstuvwxyz0123456789_-) ") if (!(await add(c + ext))) throw new Error(`The game has too many ${ext} files to list.`);
   }
   return [...out].sort();
 }

@@ -34,6 +34,8 @@ try {
 
   const files = await core.listGameFiles(bridge, ".quest", ".questphase");
   check(files.length > 4000, "quest and phase files", String(files.length));
+  const scenes = await core.listGameFiles(bridge, ".scene");
+  check(scenes.length > 8000 && scenes.includes("base\\quest\\holocalls\\judy\\judy_holocall.scene"), "every scene, past the 5,000 files a search gives", String(scenes.length));
 
   const read = async (p) => JSON.parse((await bridge.toJson(p)).json);
 
