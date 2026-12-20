@@ -449,7 +449,7 @@
     if (!b || b.disabled) return;
     b.classList.add("hit");
     setTimeout(() => b.classList.remove("hit"), 100);
-  });
+  }, true); // the capture phase, so a click stopped on the way still flashes
 
   post({ type: "ready" });
   // Asks again until the story comes: the first ask can go unanswered while the extension is busy, such as building the game's index.

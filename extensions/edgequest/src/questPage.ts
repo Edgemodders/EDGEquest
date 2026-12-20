@@ -204,7 +204,7 @@ export class QuestPages {
     if (!b || b.disabled) return;
     b.classList.add("hit");
     setTimeout(() => b.classList.remove("hit"), 100);
-  });
+  }, true); // the capture phase, so a click stopped on the way still flashes
   document.addEventListener("click", (e) => {
     const t = e.target.closest("[data-open],[data-raw],[data-back],[data-copy],[data-copyscene],[data-node],[data-crumb],[data-clear]");
     if (!t) return;
