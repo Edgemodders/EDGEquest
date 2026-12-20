@@ -36,6 +36,7 @@
     app.querySelector(".detail").scrollTop = keepY;
     sizePane();
     applyView();
+    keepFlash();
     if (focus) app.querySelector(`[data-line="${CSS.escape(focus.split("|")[0])}"][data-field="${focus.split("|")[1]}"]`)?.focus();
   }
 
@@ -443,13 +444,23 @@
     if (fromLink) showCard(name);
   }
 
-  // A click flashes its button for 100 ms (EDGEfx's buttons.css), a script's too.
+  // A click flashes its button for 100 ms (EDGEfx's buttons.css), a script's too. A redraw in that time puts the
+  // flash on the new copy of the button, found by its attributes.
+  let flash;
+  const signature = (b) => [...b.attributes].filter((a) => a.name !== "class").map((a) => `${a.name}=${a.value}`).join("|") + "|" + b.textContent;
+  const hit = (b, ms) => { b.classList.add("hit"); setTimeout(() => b.classList.remove("hit"), ms); };
   document.addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (!b || b.disabled) return;
-    b.classList.add("hit");
-    setTimeout(() => b.classList.remove("hit"), 100);
+    flash = { sig: signature(b), until: Date.now() + 100 };
+    hit(b, 100);
   }, true); // the capture phase, so a click stopped on the way still flashes
+  const keepFlash = () => {
+    const left = flash ? flash.until - Date.now() : 0;
+    if (left <= 0) return;
+    const b = [...app.querySelectorAll("button")].find((x) => signature(x) === flash.sig);
+    if (b) hit(b, left);
+  };
 
   post({ type: "ready" });
   // Asks again until the story comes: the first ask can go unanswered while the extension is busy, such as building the game's index.
