@@ -146,6 +146,12 @@
         "category": "EDGEquest"
       },
       {
+        "command": "edgequest.connectAssistant",
+        "title": "Connect an Assistant (MCP)...",
+        "category": "EDGEquest",
+        "icon": "$(plug)"
+      },
+      {
         "command": "edgequest.copyScene",
         "title": "Copy Scene into a Quest...",
         "category": "EDGEquest",
@@ -200,6 +206,16 @@
     ],
     "menus": {
       "view/title": [
+        {
+          "command": "edgequest.connectAssistant",
+          "when": "view == edgequest.project",
+          "group": "z_assistant@1"
+        },
+        {
+          "command": "edgequest.connectAssistant",
+          "when": "view == edgequest.gameQuests",
+          "group": "z_assistant@1"
+        },
         {
           "command": "edgequest.find",
           "when": "view == edgequest.gameQuests",

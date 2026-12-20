@@ -11,6 +11,7 @@ import { newQuest, ProjectTree } from "./projectTree";
 import { openRaw, QuestPages } from "./questPage";
 import { QuestTree } from "./questTree";
 import { StoryboardEditor } from "./storyboard";
+import { connectAssistant } from "./mcp";
 
 /** The parts of REDcode's API (version 1, docs/api.md) EDGEquest uses. */
 interface REDcodeApi {
@@ -340,6 +341,7 @@ export function activate(context: vscode.ExtensionContext): EDGEquestApi {
     output,
     view,
     vscode.commands.registerCommand("edgequest.showLog", () => output.show()),
+    vscode.commands.registerCommand("edgequest.connectAssistant", () => connectAssistant(output)),
     vscode.commands.registerCommand("edgequest.refresh", () => refresh()),
     vscode.commands.registerCommand("edgequest.rebuildIndex", () => refresh(true)),
     vscode.commands.registerCommand("edgequest.setGameFolder", setGameFolder),

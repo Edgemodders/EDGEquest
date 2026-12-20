@@ -2,6 +2,8 @@
 // modder clicks around, as Explorer's preview does. Phases and scenes it plays are links; "Raw" opens
 // the file in REDcode's CR2W editor.
 
+import * as fs from "fs";
+import * as path from "path";
 import * as vscode from "vscode";
 import { questOf, readQuestFile, readScene, sceneOrder, steps, summarize, usedBy, type QuestIndex, type SceneFile, type Step } from "./core";
 
@@ -134,8 +136,7 @@ export class QuestPages {
   .kind { color: var(--vscode-descriptionForeground); text-transform: uppercase; letter-spacing: .08em; font-size: .85em; }
   .path, .muted, .used, .people { color: var(--vscode-descriptionForeground); }
   .path { font-family: var(--vscode-editor-font-family); font-size: .9em; }
-  .actions { margin: .5em 0; } button { background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); border: none; padding: .25em .8em; margin-right: .4em; cursor: pointer; }
-  button:hover { background: var(--vscode-button-secondaryHoverBackground); }
+  .actions { margin: .5em 0; } button { background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); border: 1px solid transparent; padding: .25em .8em; margin-right: .4em; cursor: pointer; }
   main { display: grid; grid-template-columns: minmax(0, 3fr) minmax(16em, 1.2fr); gap: 2em; margin-top: 1em; } main.one { grid-template-columns: 1fr; }
   .step { padding: .3em .4em; border-left: 3px solid transparent; display: flex; gap: .6em; align-items: baseline; flex-wrap: wrap; }
   .step:target, .step.hl { background: var(--vscode-editor-findMatchHighlightBackground); }
@@ -154,7 +155,7 @@ export class QuestPages {
   .crumb:hover { border-color: var(--vscode-textLink-foreground); } .crumb.here { border-color: var(--vscode-focusBorder); color: var(--vscode-textLink-foreground); }
   .crumb .ct { overflow: hidden; text-overflow: ellipsis; } .crumb .cid { color: var(--vscode-descriptionForeground); font-family: var(--vscode-editor-font-family); }
   .trail button { margin: 0; padding: .1em .6em; }
-</style></head><body>${body}
+</style><style>${buttonStates()}</style></head><body>${body}
 <script nonce="${n}">
   const vscode = acquireVsCodeApi();
   // The trail: the steps followed on this page by their links, in order. Clicking a crumb goes back
@@ -197,6 +198,13 @@ export class QuestPages {
     trailEl.append(clear);
     trailEl.querySelector(".crumb.here")?.scrollIntoView({ inline: "nearest", block: "nearest" });
   };
+  // A click flashes its button for 100 ms (EDGEfx's buttons.css).
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b || b.disabled) return;
+    b.classList.add("hit");
+    setTimeout(() => b.classList.remove("hit"), 100);
+  });
   document.addEventListener("click", (e) => {
     const t = e.target.closest("[data-open],[data-raw],[data-back],[data-copy],[data-copyscene],[data-node],[data-crumb],[data-clear]");
     if (!t) return;
@@ -222,6 +230,15 @@ export class QuestPages {
   });
 </script></body></html>`;
   }
+}
+
+/** EDGEfx's button states (media/buttons.css), inlined: the page's policy allows inline styles only. */
+let states: string | undefined;
+function buttonStates(): string {
+  states ??= (() => {
+    try { return fs.readFileSync(path.join(__dirname, "..", "media", "buttons.css"), "utf8"); } catch { return ""; }
+  })();
+  return states;
 }
 
 function link(gamePath: string, label?: string): string {

@@ -357,9 +357,11 @@ export class StoryboardEditor implements vscode.CustomTextEditorProvider {
     const nonce = Array.from({ length: 24 }, () => "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"[Math.floor(Math.random() * 62)]).join("");
     const css = webview.asWebviewUri(vscode.Uri.joinPath(media, "storyboard.css"));
     const js = webview.asWebviewUri(vscode.Uri.joinPath(media, "storyboard.js"));
+    // EDGEfx's button states, shared by the EDGE tools: after the Storyboard's own styles.
+    const buttons = webview.asWebviewUri(vscode.Uri.joinPath(media, "buttons.css"));
     return `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}'; media-src ${webview.cspSource};">
-<link rel="stylesheet" href="${css}"></head>
+<link rel="stylesheet" href="${css}"><link rel="stylesheet" href="${buttons}"></head>
 <body><div id="app"><p class="muted">Reading the story…</p></div>
 <script nonce="${nonce}" src="${js}"></script></body></html>`;
   }

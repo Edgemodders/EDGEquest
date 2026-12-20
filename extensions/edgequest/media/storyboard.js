@@ -44,7 +44,7 @@
       <div class="kind">Storyboard</div>
       <h1>${esc(model.title)}</h1>
       <div class="muted">${model.id ? `<code>${esc(model.id)}</code>` : ""}${model.description ? ` · ${esc(model.description)}` : ""}</div>
-      <div class="actions"><button class="primary" data-act="addBeat">+ Beat</button><button data-act="make" title="Make the quest's game files from this story (saving makes them too)">Make</button><button data-act="made" title="The game files made from this story, in plain words">Made files</button><button data-act="refresh" title="Lay the board out afresh and fit it in view, reading the story and its voice takes again">Layout</button><button data-yaml="0">Open YAML</button></div>
+      <div class="actions"><button class="primary main" data-act="addBeat">+ Beat</button><button data-act="make" title="Make the quest's game files from this story (saving makes them too)">Make</button><button data-act="made" title="The game files made from this story, in plain words">Made files</button><button data-act="refresh" title="Lay the board out afresh and fit it in view, reading the story and its voice takes again">Layout</button><button data-yaml="0">Open YAML</button></div>
     </header>`;
   }
 
@@ -442,6 +442,14 @@
     app.querySelector(".detail").scrollTop = 0;
     if (fromLink) showCard(name);
   }
+
+  // A click flashes its button for 100 ms (EDGEfx's buttons.css), a script's too.
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b || b.disabled) return;
+    b.classList.add("hit");
+    setTimeout(() => b.classList.remove("hit"), 100);
+  });
 
   post({ type: "ready" });
   // Asks again until the story comes: the first ask can go unanswered while the extension is busy, such as building the game's index.

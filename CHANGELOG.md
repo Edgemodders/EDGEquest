@@ -6,6 +6,7 @@ What changed in EDGEquest, newest first. Add a line under **Unreleased** in the 
 
 **New**
 
+- **Connect an Assistant (MCP)...** in the **...** menu of the Project and Game Quests views connects EDGEquest's server for assistants to Claude Code, or copies the command or a JSON entry for another assistant.
 - Copy Scene: a quest can play one of the game's own scenes, with the game's voice and its subtitles in every language. **Copy Scene** is on every scene's page, **copy** beside each step that plays one, and **+ Step > Copy a game scene** on the Storyboard. Each way out of the scene can go to another beat, and the beat's page says in plain words what the copy still has from its old quest: people, places, facts, journal entries and sounds.
 - Phone calls: a scene can be a call from one of the game's contacts, with their picture on the phone (`call: judy`, then her lines and V's, with choices). V can reject it, and then it rings again after a minute, or after `retry:` seconds; it also waits for a muted phone, and a fight interrupts it until the fight is over. On the Storyboard, **+ Step > Phone call** lists the 64 people who can call.
 - Storyboard: **▶ F** and **▶ M** beside each voice line play V's female and male takes from EDGEwave, and **▶** someone else's; they are greyed out until there is a take.
@@ -17,6 +18,8 @@ What changed in EDGEquest, newest first. Add a line under **Unreleased** in the 
 - Speaking scenes for other tools: people REDnode spawned speak lines, the game's own or a mod's, with voice, subtitle and lips. Each person is found by a tag. EDGEquest writes the scene and, if asked, a quest phase that plays each scene when its fact is set and sets `<fact>_done` when it ends, which REDnode's `scenes.play` waits for. A speaker's lip sync set, face and animations can be copied from a game scene where the character speaks. A scene that would crash the game is refused with the reason, and nothing is written. Other extensions call it through EDGEquest's new API (`writeSpeakingFiles`, https://edgemodders.github.io/EDGEquest/api.html), and assistants through the MCP tool `quest_write_scene` (https://github.com/Edgemodders/EDGEquest/issues/12).
 
 **Changed**
+
+- The Storyboard's and the quest pages' buttons answer as in the other EDGE tools: yellow when pointed at, and a short flash on each click.
 
 - Check Quest Mod, and making a quest, warn about any file in the mod that replaces one of the game's own, such as a garment mesh, a sound bank or a voice line, not only quest files: everyone with the mod gets that copy, wherever the game uses it. Without REDbridge, files at a `base\` or `ep1\` path get the warning as probable.
 
