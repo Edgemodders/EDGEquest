@@ -21,7 +21,8 @@ Click the EDGEquest icon in the activity bar.
 | View or command | What it does |
 |---|---|
 | **Game Quests** | Every quest, phase and scene in the game, in folders titled with their quest's name |
-| **Find Quest...** | Search by in-game title, file name, fact, journal entry, person or place |
+| **Search...** | Finds quests by in-game title, file name, fact, journal entry, person or place; the hits show in the view until cleared |
+| **Filter...** | Narrows what a view shows by the words in a file's path or name, keeping its folders |
 | The quest page | A quest or phase as numbered steps in plain words, with its facts, journal entries, scenes, phases, people and places. The phases and scenes it plays are links. **Raw** opens the file in REDcode |
 | The scene page | Who is in a scene, each line with its speaker and text, and each choice and where it leads |
 | **Check Quest Mod...** | Checks a quest mod's `.archive`, WolvenKit project or extracted files, and names what is wrong in plain words |
@@ -85,7 +86,7 @@ scenes:
 | **EDGEquest: Open Storyboard** | Opens a story file on the Storyboard |
 | **EDGEquest: Make Quest** | Makes the quest's game files now |
 | **EDGEquest: Made Files...** | The game files made from a story; a phase or scene opens in plain words |
-| **EDGEquest: Find Quest...**, **Open Quest** | Finds and opens a game quest's page |
+| **EDGEquest: Search...**, **Open Quest** | Finds and opens a game quest's page |
 | **EDGEquest: Check Quest Mod...** | Checks a quest mod's files |
 | **EDGEquest: Set Game Folder**, **Rebuild Quest Index**, **Refresh**, **Show Log** | The game folder, the quest index, the views, and EDGEquest's log |
 

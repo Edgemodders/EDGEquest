@@ -1,8 +1,9 @@
 // The Game Quests view: the game's quest folders with their quests, phases and scenes. A folder shows the
-// journal quest its phases belong to, in words, once the index is built.
+// journal quest its phases belong to, in words, once the index is built. A search puts its hits in the view in
+// place of everything; a filter narrows whatever the view shows, keeping the folders (viewFilter.ts).
 
 import * as vscode from "vscode";
-import { questOf, type QuestIndex } from "./core";
+import { filterWords, matchesFilter, questOf, viewState, type QuestIndex } from "./core";
 
 /** The folders a quest lives under, first in the tree. Other folders holding quest files follow. */
 const Roots = ["base\\quest", "ep1\\quest", "base\\open_world", "ep1\\openworld"];
@@ -27,9 +28,49 @@ export class QuestTree implements vscode.TreeDataProvider<TreeNode> {
   readonly onDidChangeTreeData = this.changed.event;
   private root = folder("", "");
   private titles = new Map<string, string>();
+  private all: string[] = [];
+  /** The search's hits, by path, with why each matched; undefined when there is no search. */
+  private hits: Map<string, { title?: string; why: string }> | undefined;
+  private search = "";
+  private filter = "";
+  private shown = 0;
+  /** Changes with each search and filter, so rows open afresh. */
+  private version = 0;
+  /** Tells the view what narrows it and what to say when it is empty. */
+  onState: (s: { description?: string; empty?: string; searching: boolean; filtering: boolean }) => void = () => undefined;
 
   /** Sets the game's quest files (game paths of .quest, .questphase and .scene). */
   setFiles(paths: string[]): void {
+    this.all = paths;
+    this.rebuild();
+  }
+
+  /** A search's hits, or none to clear it. */
+  setSearch(search: string, hits?: Map<string, { title?: string; why: string }>): void {
+    this.search = hits ? search : "";
+    this.hits = hits;
+    this.rebuild();
+  }
+
+  setFilter(filter: string): void {
+    this.filter = filter.trim();
+    this.rebuild();
+  }
+
+  get filterText(): string { return this.filter; }
+  get searchText(): string { return this.search; }
+
+  private rebuild(): void {
+    const words = filterWords(this.filter);
+    const paths = (this.hits ? [...this.hits.keys()] : this.all).filter((p) => matchesFilter(p, words));
+    this.shown = paths.length;
+    this.version++;
+    this.build(paths);
+    const s = viewState({ filter: this.filter, search: this.search, shown: this.shown, searchHits: this.hits?.size });
+    this.onState({ ...s, searching: !!this.hits, filtering: !!this.filter });
+  }
+
+  private build(paths: string[]): void {
     this.root = folder("", "");
     for (const p of paths) {
       const parts = p.split("\\");
@@ -67,7 +108,10 @@ export class QuestTree implements vscode.TreeDataProvider<TreeNode> {
 
   getTreeItem(n: TreeNode): vscode.TreeItem {
     if (n.kind === "folder") {
-      const item = new vscode.TreeItem(n.name, vscode.TreeItemCollapsibleState.Collapsed);
+      // A search or filter that leaves a few hundred files opens the folders, so the hits show.
+      const open = (this.hits || this.filter) && this.shown <= 300;
+      const item = new vscode.TreeItem(n.name, open ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.Collapsed);
+      item.id = `${this.version}:${n.path}`;
       item.description = this.titles.get(n.path);
       item.tooltip = n.path;
       item.iconPath = new vscode.ThemeIcon("folder");
@@ -76,7 +120,9 @@ export class QuestTree implements vscode.TreeDataProvider<TreeNode> {
     }
     const name = n.path.slice(n.path.lastIndexOf("\\") + 1);
     const item = new vscode.TreeItem(name, vscode.TreeItemCollapsibleState.None);
-    item.tooltip = n.path;
+    const hit = this.hits?.get(n.path);
+    item.tooltip = hit ? `${n.path}\nFound: ${hit.why}` : n.path;
+    if (hit?.title) item.description = hit.title;
     const ext = name.slice(name.lastIndexOf("."));
     item.iconPath = new vscode.ThemeIcon(ext === ".scene" ? "comment-discussion" : ext === ".quest" ? "milestone" : "type-hierarchy");
     item.contextValue = ext.slice(1);

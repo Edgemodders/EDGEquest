@@ -24,7 +24,7 @@ EDGEquest uses REDcode's game folder and REDbridge. When REDcode is not running,
 ## Read a game quest
 
 - **Game Quests** lists every quest, phase and scene in the game, in folders titled with their quest's name.
-- **Find Quest...** searches by in-game title ("Pyramid Song"), file name, fact, journal entry, person or place.
+- **Search...** (the magnifier) finds quests by in-game title ("Pyramid Song"), file name, fact, journal entry, person or place, and shows the hits in Game Quests until you clear the search. **Filter...** (the funnel) narrows whatever the view shows by the words in a file's path or name.
 - A **quest page** shows a quest or phase as numbered steps in plain words: what starts it, what it waits for, the facts it sets and tests, its journal entries, and the scenes and phases it plays, which are links.
 - A **scene page** shows who is in the scene, each line with its speaker and text, and each choice and where it leads.
 - A step's links (→ 12) jump to the step they lead to. The steps you follow gather in a **trail** under the page's header, which stays in view: click a crumb, or **← Step**, to go back to where you clicked from.

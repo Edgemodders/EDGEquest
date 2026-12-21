@@ -1,4 +1,4 @@
-// EDGEquest's extension, Q1 Read: the Game Quests view, the quest index, Find Quest, and the quest page.
+// EDGEquest's extension, Q1 Read: the Game Quests view, the quest index, Search and Filter, and the quest page.
 // Finds the game and REDbridge as EDGEmat does, uses REDcode's running bridge when REDcode is active
 // with the same game, and builds the quest index from the user's game in the background.
 
@@ -169,31 +169,28 @@ function buildIndexNow(bridge: BridgeClient, verb: string): Promise<void> {
   return indexing;
 }
 
+/** Search: loose words, matched against what the quest index knows (titles, facts, journal entries, people,
+ *  places). The hits land in Game Quests in place of everything, until the search is cleared. */
 async function findQuest(): Promise<void> {
   if (!index) {
     const b = await bridgeNow().catch(() => undefined);
     if (b) await buildIndexNow(b, "Building");
     if (!index) return void vscode.window.showWarningMessage("EDGEquest needs its quest index to find quests. See the log.");
   }
-  const qp = vscode.window.createQuickPick<vscode.QuickPickItem & { path: string }>();
-  qp.placeholder = "A quest title, a file or folder name, a fact, a journal entry, a person or a place";
-  qp.matchOnDescription = true;
-  qp.matchOnDetail = true;
-  qp.onDidChangeValue((v) => {
-    qp.items = v.trim().length < 2 ? [] : findQuests(index!, v, 100).map((h) => ({
-      label: h.file.path.slice(h.file.path.lastIndexOf("\\") + 1),
-      description: h.quest?.title ?? "",
-      detail: `${h.file.path} · ${h.why.join("; ")}`,
-      path: h.file.path,
-      alwaysShow: true,
-    }));
+  const words = await vscode.window.showInputBox({
+    title: "Search the game's quests", value: tree.searchText,
+    prompt: "Loose words: a quest's title (\"Pyramid Song\"), a file or folder name, a fact, a journal entry, a person or a place. The hits show in Game Quests until you clear the search; Filter narrows them.",
   });
-  qp.onDidAccept(() => {
-    const item = qp.selectedItems[0];
-    qp.hide();
-    if (item) void pages.open(item.path);
-  });
-  qp.show();
+  if (words === undefined) return;
+  if (!words.trim()) return tree.setSearch("");
+  const hits = new Map(findQuests(index!, words, 500).map((h) => [h.file.path, { title: h.quest?.title, why: h.why.join("; ") }] as const));
+  tree.setSearch(words.trim(), hits);
+  if (hits.size) void vscode.commands.executeCommand("edgequest.gameQuests.focus");
+}
+
+/** Filter: narrows what a view shows by exactly the words typed, in a row's path or name. */
+async function askFilter(title: string, current: string): Promise<string | undefined> {
+  return vscode.window.showInputBox({ title, value: current, prompt: "Words in the path or name, all of them, in any order. The rows stay in their folders; clearing the filter shows everything again." });
 }
 
 async function checkMod(target?: vscode.Uri): Promise<void> {
@@ -259,7 +256,7 @@ async function copyScene(given: { from?: string; file?: string; beat?: string },
   if (!from) {
     const scenes = (await listGameFiles(await bridgeNow(), ".scene")).filter((p) => !/\\versions\\/i.test(p));
     const pick = await vscode.window.showQuickPick(scenes.map((p) => ({ label: p.slice(p.lastIndexOf("\\") + 1).replace(/\.scene$/i, ""), description: p })), {
-      title: "Copy which game scene?", placeHolder: "Part of its name or its path. Find Quest and the quest pages show what is in them", matchOnDescription: true,
+      title: "Copy which game scene?", placeHolder: "Part of its name or its path. Search and the quest pages show what is in them", matchOnDescription: true,
     });
     if (!pick) return;
     from = pick.description;
@@ -304,6 +301,12 @@ export function activate(context: vscode.ExtensionContext): EDGEquestApi {
   output = vscode.window.createOutputChannel("EDGEquest");
   tree = new QuestTree();
   view = vscode.window.createTreeView("edgequest.gameQuests", { treeDataProvider: tree, showCollapseAll: true });
+  tree.onState = (s) => {
+    view.description = s.description;
+    view.message = s.empty;
+    void vscode.commands.executeCommand("setContext", "edgequest.searching", s.searching);
+    void vscode.commands.executeCommand("setContext", "edgequest.filtering", s.filtering);
+  };
   pages = new QuestPages({
     json: async (gamePath) => {
       const b = await bridgeNow();
@@ -318,6 +321,11 @@ export function activate(context: vscode.ExtensionContext): EDGEquestApi {
   const maker = new QuestMaker({ bridge: bridgeNow, index: () => index, log });
   const projects = new ProjectTree(() => redcode()?.project?.()?.dir);
   const projectView = vscode.window.createTreeView("edgequest.project", { treeDataProvider: projects });
+  projects.onState = (s) => {
+    projectView.description = s.description;
+    projectView.message = s.empty;
+    void vscode.commands.executeCommand("setContext", "edgequest.projectFiltering", s.filtering);
+  };
   const refreshProjects = () => projects.later();
   // REDcode finds its project while it activates: read it once after activate(), then follow its changes.
   // Without REDcode (or when it could not start) the view shows workspace folders that are projects.
@@ -346,6 +354,11 @@ export function activate(context: vscode.ExtensionContext): EDGEquestApi {
     vscode.commands.registerCommand("edgequest.rebuildIndex", () => refresh(true)),
     vscode.commands.registerCommand("edgequest.setGameFolder", setGameFolder),
     vscode.commands.registerCommand("edgequest.find", findQuest),
+    vscode.commands.registerCommand("edgequest.clearSearch", () => tree.setSearch("")),
+    vscode.commands.registerCommand("edgequest.filter", async () => { const f = await askFilter("Filter the game's quests", tree.filterText); if (f !== undefined) tree.setFilter(f); }),
+    vscode.commands.registerCommand("edgequest.clearFilter", () => tree.setFilter("")),
+    vscode.commands.registerCommand("edgequest.filterProject", async () => { const f = await askFilter("Filter the project's quests", projects.filterText); if (f !== undefined) projects.setFilter(f); }),
+    vscode.commands.registerCommand("edgequest.clearProjectFilter", () => projects.setFilter("")),
     vscode.commands.registerCommand("edgequest.check", checkMod),
     vscode.commands.registerCommand("edgequest.open", (gamePath: string) => pages.open(gamePath)),
     vscode.commands.registerCommand("edgequest.copyScene", (o?: { from?: string; file?: string; beat?: string }) =>

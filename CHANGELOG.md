@@ -19,6 +19,8 @@ What changed in EDGEquest, newest first. Add a line under **Unreleased** in the 
 
 **Changed**
 
+- Search and Filter, as in the other EDGE tools: Game Quests' **Find Quest...** is now **Search...**, whose hits show in the view until **Clear the Search**; a new **Filter...** narrows what the view shows by the words in a file's path or name, keeping its folders, until **Clear the Filter**. The Project view has a Filter too. The view's header says what narrows it, and an empty view says which of the two emptied it.
+
 - The Storyboard's and the quest pages' buttons answer as in the other EDGE tools: yellow when pointed at, and a short flash on each click.
 
 - Check Quest Mod, and making a quest, warn about any file in the mod that replaces one of the game's own, such as a garment mesh, a sound bank or a voice line, not only quest files: everyone with the mod gets that copy, wherever the game uses it. Without REDbridge, files at a `base\` or `ep1\` path get the warning as probable.

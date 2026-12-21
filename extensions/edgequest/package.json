@@ -109,9 +109,39 @@
     "commands": [
       {
         "command": "edgequest.find",
-        "title": "Find Quest...",
+        "title": "Search...",
         "category": "EDGEquest",
         "icon": "$(search)"
+      },
+      {
+        "command": "edgequest.clearSearch",
+        "title": "Clear the Search",
+        "category": "EDGEquest",
+        "icon": "$(search-stop)"
+      },
+      {
+        "command": "edgequest.filter",
+        "title": "Filter...",
+        "category": "EDGEquest",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "edgequest.clearFilter",
+        "title": "Clear the Filter",
+        "category": "EDGEquest",
+        "icon": "$(filter-filled)"
+      },
+      {
+        "command": "edgequest.filterProject",
+        "title": "Filter...",
+        "category": "EDGEquest",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "edgequest.clearProjectFilter",
+        "title": "Clear the Filter",
+        "category": "EDGEquest",
+        "icon": "$(filter-filled)"
       },
       {
         "command": "edgequest.check",
@@ -217,9 +247,34 @@
           "group": "z_assistant@1"
         },
         {
+          "command": "edgequest.filter",
+          "when": "view == edgequest.gameQuests",
+          "group": "navigation@0"
+        },
+        {
+          "command": "edgequest.clearFilter",
+          "when": "view == edgequest.gameQuests && edgequest.filtering",
+          "group": "navigation@0"
+        },
+        {
           "command": "edgequest.find",
           "when": "view == edgequest.gameQuests",
           "group": "navigation@1"
+        },
+        {
+          "command": "edgequest.clearSearch",
+          "when": "view == edgequest.gameQuests && edgequest.searching",
+          "group": "navigation@1"
+        },
+        {
+          "command": "edgequest.filterProject",
+          "when": "view == edgequest.project",
+          "group": "navigation@0"
+        },
+        {
+          "command": "edgequest.clearProjectFilter",
+          "when": "view == edgequest.project && edgequest.projectFiltering",
+          "group": "navigation@0"
         },
         {
           "command": "edgequest.refresh",
@@ -248,6 +303,14 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "edgequest.filterProject",
+          "when": "false"
+        },
+        {
+          "command": "edgequest.clearProjectFilter",
+          "when": "false"
+        },
         {
           "command": "edgequest.open",
           "when": "false"

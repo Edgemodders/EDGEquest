@@ -7,7 +7,7 @@ import * as os from "os";
 import * as path from "path";
 import * as vscode from "vscode";
 import * as fs from "fs";
-import { isProject, madeFilesOf, readStory, storyboard, storyChecklist, storyFilesIn, storyTemplate, beatNameFor, type ChecklistItem } from "./core";
+import { filterWords, matchesFilter, viewState, isProject, madeFilesOf, readStory, storyboard, storyChecklist, storyFilesIn, storyTemplate, beatNameFor, type ChecklistItem } from "./core";
 
 type Node =
   | { kind: "project"; dir: string }
@@ -42,6 +42,26 @@ export class ProjectTree implements vscode.TreeDataProvider<Node>, vscode.Dispos
   private timer: NodeJS.Timeout | undefined;
 
   constructor(private readonly redcodeProject: () => string | undefined) {}
+
+  // ---- Filter: narrows the quests, beats, checklist items and made files in place, by their names ----------
+  private filter = "";
+  /** Tells the view what narrows it and what to say when it is empty. */
+  onState: (s: { description?: string; empty?: string; filtering: boolean }) => void = () => undefined;
+  get filterText(): string { return this.filter; }
+  setFilter(filter: string): void {
+    this.filter = filter.trim();
+    this.refresh();
+  }
+  /** A row's own words: its name, what it says beside it, and the file it stands for. */
+  private words(n: Node): string {
+    const t = this.row(n);
+    return [typeof t.label === "string" ? t.label : t.label?.label, t.description, n.kind === "madeFile" || n.kind === "story" ? n.file : ""].filter(Boolean).join(" ");
+  }
+  /** A row stays when it or a row under it has every word of the filter. */
+  private keeps(n: Node, words: string[], depth = 0): boolean {
+    if (matchesFilter(this.words(n), words)) return true;
+    return depth < 4 && this.children(n).some((c) => this.keeps(c, words, depth + 1));
+  }
 
   /** The projects shown: REDcode's open one first, then workspace folders that are WolvenKit projects. */
   projects(): string[] {
@@ -92,6 +112,16 @@ export class ProjectTree implements vscode.TreeDataProvider<Node>, vscode.Dispos
   }
 
   getChildren(node?: Node): Node[] {
+    const words = filterWords(this.filter);
+    const list = this.children(node);
+    if (!words.length) { if (!node) this.onState({ filtering: false }); return list; }
+    // Everything under a row that matches stays; otherwise only the rows on the way to a match.
+    const kept = node && matchesFilter(this.words(node), words) ? list : list.filter((c) => this.keeps(c, words));
+    if (!node) this.onState({ ...viewState({ filter: this.filter, shown: kept.length }), filtering: true });
+    return kept;
+  }
+
+  private children(node?: Node): Node[] {
     if (!node) {
       const projects = this.projects();
       return projects.length === 1 ? storiesIn(projects[0]).map((file) => ({ kind: "story", file })) : projects.map((dir) => ({ kind: "project", dir }));
@@ -121,6 +151,16 @@ export class ProjectTree implements vscode.TreeDataProvider<Node>, vscode.Dispos
   }
 
   getTreeItem(node: Node): vscode.TreeItem {
+    const t = this.row(node);
+    // A filter opens the rows on the way to its matches.
+    if (this.filter && t.collapsibleState === vscode.TreeItemCollapsibleState.Collapsed) {
+      t.collapsibleState = vscode.TreeItemCollapsibleState.Expanded;
+      t.id = `filter:${this.filter}:${node.kind}:${"file" in node ? node.file : "dir" in node ? node.dir : ""}`;
+    }
+    return t;
+  }
+
+  private row(node: Node): vscode.TreeItem {
     const open = (file: string): vscode.Command => ({ command: "vscode.openWith", title: "Open Storyboard", arguments: [vscode.Uri.file(file), "edgequest.storyboard"] });
     switch (node.kind) {
       case "project": {

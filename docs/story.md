@@ -79,7 +79,7 @@ A place is a map marker the game already has. A beat's `marker:` shows it on the
 
 | Key | What it is |
 |---|---|
-| `marker` | The marker's path, as the game's journal names it. A game quest's page lists the places it uses, and **Find Quest** finds a quest by a place's name |
+| `marker` | The marker's path, as the game's journal names it. A game quest's page lists the places it uses, and **Search** finds a quest by a place's name |
 | `area` | Optional: the trigger area V must step into, by its NodeRef, in quotes because it starts with `#`. Without it, EDGEquest uses the area the game's own quest uses with that marker |
 
 V arrives when inside the trigger area, as in the game's own quests: never by distance to the marker. The made quest switches on the world part the area belongs to.
