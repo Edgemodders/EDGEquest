@@ -85,7 +85,10 @@ export async function connectAssistant(extensionPath: string, out: vscode.Output
   }
   const run = await runner();
   const args = [file];
-  const inEditor = editorMcp() ? "Agents inside this editor already see EDGEquest's tools." : "This editor has no MCP support of its own (VS Code 1.101 or later has), so connect an assistant here.";
+  // The editor's own chat runs the registered server only where it has MCP support and its AI features are on
+  // (EDGEkit switches them off on purpose; Claude Code never reads these registrations): the EDGE pattern, EDGEfx 1cd8735.
+  const chatOn = !!editorMcp() && vscode.workspace.getConfiguration("chat").get<boolean>("disableAIFeatures") !== true;
+  const inEditor = chatOn ? "VS Code's own chat already sees EDGEquest's tools. For any other assistant, pick one below." : "Pick how to connect an assistant to EDGEquest's tools.";
   const picked = await vscode.window.showQuickPick(
     [
       { label: "$(plug) Connect Claude Code", description: "claude mcp add edgequest ...", detail: "Registers EDGEquest for every Claude Code session, replacing an older registration. Then start a new Claude Code session, in your WolvenKit project's folder. With the EDGE plugin for Claude Code, EDGEquest is connected already.", action: "claude" as const },
