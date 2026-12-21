@@ -310,6 +310,14 @@
       ],
       "commandPalette": [
         {
+          "command": "edgequest.clearSearch",
+          "when": "edgequest.searching"
+        },
+        {
+          "command": "edgequest.clearFilter",
+          "when": "edgequest.filtering"
+        },
+        {
           "command": "edgequest.filterProject",
           "when": "false"
         },

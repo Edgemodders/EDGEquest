@@ -306,7 +306,7 @@ export function activate(context: vscode.ExtensionContext): EDGEquestApi {
   view = vscode.window.createTreeView("edgequest.gameQuests", { treeDataProvider: tree, showCollapseAll: true });
   tree.onState = (s) => {
     view.description = s.description;
-    view.message = s.empty;
+    view.message = s.message;
     void vscode.commands.executeCommand("setContext", "edgequest.searching", s.searching);
     void vscode.commands.executeCommand("setContext", "edgequest.filtering", s.filtering);
   };
@@ -326,7 +326,7 @@ export function activate(context: vscode.ExtensionContext): EDGEquestApi {
   const projectView = vscode.window.createTreeView("edgequest.project", { treeDataProvider: projects });
   projects.onState = (s) => {
     projectView.description = s.description;
-    projectView.message = s.empty;
+    projectView.message = s.message;
     void vscode.commands.executeCommand("setContext", "edgequest.projectFiltering", s.filtering);
   };
   const refreshProjects = () => projects.later();

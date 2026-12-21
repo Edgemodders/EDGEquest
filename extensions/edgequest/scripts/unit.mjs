@@ -146,7 +146,7 @@ const check = (ok, what, detail = "") => {
   check(w.join() === "q105,judy" && core.matchesFilter("base\\quest\\main_quests\\part1\\q105\\scenes\\q105_04a_judy_holocall.scene", w) && !core.matchesFilter("base\\quest\\q105\\x.scene", w) && core.matchesFilter("anything", []),
     "a filter needs every word, in any order and any case, and no words keep everything");
   const both = core.viewState({ filter: "judy", search: "pyramid song", shown: 0, searchHits: 4 }), none = core.viewState({ search: "nothing like it", shown: 0, searchHits: 0 }), plain = core.viewState({ shown: 10 });
-  check(both.description === 'Search: "pyramid song" · Filter: "judy"' && /filter "judy"/.test(both.empty) && /the search found/.test(both.empty) && /search for "nothing like it" found nothing/.test(none.empty) && !plain.description && !plain.empty,
+  check(both.description === "search · filter" && /^Search: "pyramid song" · Filter: "judy"\. Nothing/.test(both.message) && /filter "judy"/.test(both.empty) && /the search found/.test(both.empty) && /search for "nothing like it" found nothing/.test(none.empty) && !plain.description && !plain.empty,
     "the header shows the search and the filter, and an empty view says which emptied it", JSON.stringify([both, none]));
 }
 

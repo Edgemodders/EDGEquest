@@ -46,7 +46,7 @@ export class ProjectTree implements vscode.TreeDataProvider<Node>, vscode.Dispos
   // ---- Filter: narrows the quests, beats, checklist items and made files in place, by their names ----------
   private filter = "";
   /** Tells the view what narrows it and what to say when it is empty. */
-  onState: (s: { description?: string; empty?: string; filtering: boolean }) => void = () => undefined;
+  onState: (s: { description?: string; empty?: string; message?: string; filtering: boolean }) => void = () => undefined;
   get filterText(): string { return this.filter; }
   setFilter(filter: string): void {
     this.filter = filter.trim();

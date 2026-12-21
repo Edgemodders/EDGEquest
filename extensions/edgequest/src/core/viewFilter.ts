@@ -12,11 +12,15 @@ export const matchesFilter = (text: string, words: string[]): boolean => {
   return words.every((w) => hay.includes(w));
 };
 
-/** The view's header line for what narrows it, and the line an empty view shows, naming what emptied it. */
-export function viewState(o: { filter?: string; search?: string; shown: number; searchHits?: number }): { description?: string; empty?: string } {
+/** What narrows a view: a short header ("search · filter": the side bar's header is narrow, and the title bar's
+ *  buttons cover it when the view is pointed at), and the full line for the message above the rows, which wraps;
+ *  an empty view's message also says which of the two emptied it. */
+export function viewState(o: { filter?: string; search?: string; shown: number; searchHits?: number }): { description?: string; empty?: string; message?: string } {
   const parts = [o.search ? `Search: "${o.search}"` : "", o.filter ? `Filter: "${o.filter}"` : ""].filter(Boolean);
   let empty: string | undefined;
   if (!o.shown && o.search && o.searchHits === 0) empty = `The search for "${o.search}" found nothing. Clear the Search, or search for other words.`;
   else if (!o.shown && o.filter) empty = `Nothing ${o.search ? "the search found" : "here"} has every word of the filter "${o.filter}" in its path or name. Clear the Filter to see ${o.search ? "the search's hits" : "everything"} again.`;
-  return { ...(parts.length ? { description: parts.join(" · ") } : {}), ...(empty ? { empty } : {}) };
+  const short = [o.search ? "search" : "", o.filter ? "filter" : ""].filter(Boolean).join(" · ");
+  const message = [parts.join(" · "), empty].filter(Boolean).join(". ");
+  return { ...(short ? { description: short } : {}), ...(empty ? { empty } : {}), ...(message ? { message } : {}) };
 }

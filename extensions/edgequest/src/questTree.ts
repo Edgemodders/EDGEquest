@@ -37,7 +37,7 @@ export class QuestTree implements vscode.TreeDataProvider<TreeNode> {
   /** Changes with each search and filter, so rows open afresh. */
   private version = 0;
   /** Tells the view what narrows it and what to say when it is empty. */
-  onState: (s: { description?: string; empty?: string; searching: boolean; filtering: boolean }) => void = () => undefined;
+  onState: (s: { description?: string; empty?: string; message?: string; searching: boolean; filtering: boolean }) => void = () => undefined;
 
   /** Sets the game's quest files (game paths of .quest, .questphase and .scene). */
   setFiles(paths: string[]): void {
