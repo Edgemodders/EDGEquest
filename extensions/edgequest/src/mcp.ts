@@ -1,25 +1,109 @@
-// "Connect an Assistant (MCP)...": connects EDGEquest's MCP server, the npm package @edgemodders/edgequest-mcp, to
-// an assistant. It registers it with Claude Code, or copies the command or a JSON entry for other clients. Taken
-// from EDGEfx's src/mcp.ts (MIT, Edgemodders), which follows EDGEhack's and EDGEmat's; EDGEquest's server is the
-// npm package rather than a file in the extension, so it runs through npx. No keys are passed.
+// EDGEquest's MCP server for assistants ships inside the extension (dist/mcp/edgequest-mcp.cjs, built by
+// esbuild.mjs from packages/edgequest-mcp, the same server npm has as @edgemodders/edgequest-mcp). On start the
+// extension copies it to a fixed path in EDGEquest's own folder, so a Claude Code registration survives updates
+// and each update refreshes the file. It also registers the server with VS Code's own MCP support where the
+// editor has it (1.101 and later). "Connect an Assistant (MCP)..." registers it with Claude Code, or copies the
+// command or a JSON entry for other clients, or shows the file: the EDGE pattern, as EDGEfx's src/mcp.ts has it
+// (MIT, Edgemodders), from which this is taken. No keys are passed.
 
 import * as vscode from "vscode";
-import { exec } from "child_process";
+import { exec, execFile } from "child_process";
+import * as fs from "fs";
+import * as os from "os";
+import * as path from "path";
 
-const Package = "@edgemodders/edgequest-mcp";
+type Log = (line: string) => void;
 
-export async function connectAssistant(out: vscode.OutputChannel): Promise<void> {
-  const log = (line: string) => out.appendLine(line);
+/** Where the server lives for assistants: the same path for every version of EDGEquest. */
+export const serverFile = (): string => path.join(process.env.LOCALAPPDATA ?? path.join(os.homedir(), "AppData", "Local"), "EDGEquest", "server", "edgequest-mcp.cjs");
+
+/** Copies the bundled server to its fixed path when it is missing or differs. */
+export function installServer(extensionPath: string, log: Log): void {
+  const from = path.join(extensionPath, "dist", "mcp", "edgequest-mcp.cjs");
+  const to = serverFile();
+  try {
+    if (!fs.existsSync(from)) return log(`MCP: no server in the extension at ${from}`);
+    const bundled = fs.readFileSync(from);
+    if (fs.existsSync(to) && fs.readFileSync(to).equals(bundled)) return;
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    const temp = `${to}.${process.pid}.tmp`;
+    fs.writeFileSync(temp, bundled);
+    fs.renameSync(temp, to);
+    log(`MCP: server updated at ${to}`);
+  } catch (e) {
+    log(`MCP: could not copy the server to ${to}: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
+interface McpApi {
+  registerMcpServerDefinitionProvider?: (id: string, provider: unknown) => vscode.Disposable;
+}
+type McpDefinition = new (label: string, command: string, args: string[], env: Record<string, string>, version?: string) => unknown;
+
+const editorMcp = () => {
+  const lm = (vscode as unknown as { lm?: McpApi }).lm;
+  const Def = (vscode as unknown as { McpStdioServerDefinition?: McpDefinition }).McpStdioServerDefinition;
+  return lm?.registerMcpServerDefinitionProvider && Def ? { lm, Def } : undefined;
+};
+
+/** Registers the server with the editor's own MCP support, when it has one. VS Code's binary runs it as Node. */
+export function registerWithEditor(version: string, log: Log): vscode.Disposable[] {
+  const api = editorMcp();
+  if (!api) return [];
+  try {
+    return [
+      api.lm.registerMcpServerDefinitionProvider!("edgequest.mcp", {
+        provideMcpServerDefinitions: () => [new api.Def("EDGEquest", process.execPath, [serverFile()], { ELECTRON_RUN_AS_NODE: "1" }, version)],
+      }),
+    ];
+  } catch (e) {
+    log(`MCP: the editor's MCP support is here but refused the server, so agents in this editor won't see it: ${e instanceof Error ? e.message : String(e)}`);
+    return [];
+  }
+}
+
+const quote = (s: string) => `"${s}"`;
+
+/** Node 20 or later on the PATH, for Claude Code to run the server with; else VS Code's own binary as Node. */
+function runner(): Promise<{ command: string; env: Record<string, string> }> {
+  return new Promise((resolve) => {
+    execFile("node", ["--version"], { windowsHide: true, timeout: 10000 }, (err, out) => {
+      const major = Number(/^v(\d+)/.exec(String(out).trim())?.[1] ?? 0);
+      resolve(!err && major >= 20 ? { command: "node", env: {} } : { command: process.execPath, env: { ELECTRON_RUN_AS_NODE: "1" } });
+    });
+  });
+}
+
+/** "Connect an Assistant (MCP)...". */
+export async function connectAssistant(extensionPath: string, out: vscode.OutputChannel): Promise<void> {
+  const log: Log = (line) => out.appendLine(line);
+  installServer(extensionPath, log);
+  const file = serverFile();
+  if (!fs.existsSync(file)) {
+    void vscode.window.showErrorMessage("EDGEquest: the MCP server file is missing. Reinstall EDGEquest, then try again.");
+    return;
+  }
+  const run = await runner();
+  const args = [file];
+  const inEditor = editorMcp() ? "Agents inside this editor already see EDGEquest's tools." : "This editor has no MCP support of its own (VS Code 1.101 or later has), so connect an assistant here.";
   const picked = await vscode.window.showQuickPick(
     [
-      { label: "$(plug) Connect Claude Code", description: "claude mcp add edgequest ...", detail: "Registers EDGEquest for every Claude Code session, replacing an older registration. Then start a new Claude Code session, in your WolvenKit project's folder. It needs Node 20 or later.", action: "claude" as const },
+      { label: "$(plug) Connect Claude Code", description: "claude mcp add edgequest ...", detail: "Registers EDGEquest for every Claude Code session, replacing an older registration. Then start a new Claude Code session, in your WolvenKit project's folder. With the EDGE plugin for Claude Code, EDGEquest is connected already.", action: "claude" as const },
       { label: "$(terminal) Copy the Claude Code command", description: "to run it yourself", detail: "The same registration, as one line to paste in a terminal.", action: "copy" as const },
-      { label: "$(json) Copy a JSON entry", description: "for other MCP clients", detail: `The server entry for a client's MCP settings file: npx runs ${Package} from npm.`, action: "json" as const },
+      { label: "$(json) Copy a JSON entry", description: "for other MCP clients", detail: "The server entry for a client's MCP settings file.", action: "json" as const },
+      { label: "$(file) Reveal the server file", description: file, detail: "Any MCP client can run it with Node 20 or later.", action: "reveal" as const },
     ],
-    { title: "EDGEquest: Connect an Assistant (MCP)", placeHolder: "With the EDGE plugin for Claude Code (EDGEchat), EDGEquest is already connected: no need to add it again" },
+    { title: "EDGEquest: Connect an Assistant (MCP)", placeHolder: inEditor },
   );
   if (!picked) return;
-  const line = `claude mcp add --scope user edgequest -- npx -y ${Package}`;
+  if (picked.action === "reveal") {
+    await vscode.commands.executeCommand("revealFileInOS", vscode.Uri.file(file));
+    return;
+  }
+
+  const env = run.env;
+  const line = ["claude mcp add --scope user edgequest", ...Object.entries(env).map(([k, v]) => `-e ${k}=${v}`), "--", quote(run.command), ...args.map(quote)].join(" ");
+
   if (picked.action === "copy") {
     await vscode.env.clipboard.writeText(line);
     void vscode.window.showInformationMessage("Copied. Paste it in a terminal, then start a new Claude Code session.");
@@ -27,10 +111,11 @@ export async function connectAssistant(out: vscode.OutputChannel): Promise<void>
     return;
   }
   if (picked.action === "json") {
-    await vscode.env.clipboard.writeText(JSON.stringify({ edgequest: { command: "npx", args: ["-y", Package] } }, null, 2));
+    await vscode.env.clipboard.writeText(JSON.stringify({ edgequest: { command: run.command, args, ...(Object.keys(env).length ? { env } : {}) } }, null, 2));
     void vscode.window.showInformationMessage("Copied the JSON entry for EDGEquest's server.");
     return;
   }
+
   log(`MCP: ${line}`);
   const shell = (cmd: string) =>
     new Promise<{ ok: boolean; out: string }>((resolve) => exec(cmd, { windowsHide: true, timeout: 60000 }, (err, stdout, stderr) => resolve({ ok: !err, out: `${stdout}${stderr}`.trim() })));
@@ -38,7 +123,7 @@ export async function connectAssistant(out: vscode.OutputChannel): Promise<void>
   const added = await shell(line);
   if (added.ok) {
     log(`MCP: ${added.out}`);
-    void vscode.window.showInformationMessage("EDGEquest is connected to Claude Code. Start a new Claude Code session and ask it about a quest, such as \"what happens in Pyramid Song?\"");
+    void vscode.window.showInformationMessage("EDGEquest is connected to Claude Code. Start a new Claude Code session in your project's folder and ask it about a quest, such as \"what happens in Pyramid Song?\"");
     return;
   }
   log(`MCP: claude mcp add failed: ${added.out}`);

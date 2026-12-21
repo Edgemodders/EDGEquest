@@ -10,8 +10,9 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const { build } = createRequire(path.join(root, "package.json"))("esbuild");
 const targets = [
-  { name: "EDGEquest", entry: "extensions/edgequest/src/extension.ts", external: ["vscode"], out: "extensions/edgequest/ThirdPartyNotices.txt" },
-  { name: "edgequest-mcp", entry: "packages/edgequest-mcp/src/server.ts", external: [], out: "packages/edgequest-mcp/ThirdPartyNotices.txt" },
+  // The extension also carries the MCP server (dist/mcp/edgequest-mcp.cjs), so its notices cover both bundles.
+  { name: "EDGEquest", entry: ["extensions/edgequest/src/extension.ts", "packages/edgequest-mcp/src/server.ts"], external: ["vscode"], out: "extensions/edgequest/ThirdPartyNotices.txt" },
+  { name: "edgequest-mcp", entry: ["packages/edgequest-mcp/src/server.ts"], external: [], out: "packages/edgequest-mcp/ThirdPartyNotices.txt" },
 ];
 
 const licenseText = (dir) => {
@@ -20,7 +21,7 @@ const licenseText = (dir) => {
 };
 
 for (const t of targets) {
-  const r = await build({ entryPoints: [path.join(root, t.entry)], bundle: true, platform: "node", format: "cjs", write: false, metafile: true, external: t.external, logLevel: "silent" });
+  const r = await build({ entryPoints: t.entry.map((e) => path.join(root, e)), bundle: true, outdir: path.join(root, "notices-out"), platform: "node", format: "cjs", write: false, metafile: true, external: t.external, logLevel: "silent" });
   const names = new Set();
   for (const input of Object.keys(r.metafile.inputs)) {
     const m = input.replace(/\\/g, "/").match(/node_modules\/((?:@[^/]+\/)?[^/]+)/g);

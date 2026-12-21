@@ -74,6 +74,12 @@
         }
       ]
     },
+    "mcpServerDefinitionProviders": [
+      {
+        "id": "edgequest.mcp",
+        "label": "EDGEquest"
+      }
+    ],
     "viewsWelcome": [
       {
         "view": "edgequest.gameQuests",
