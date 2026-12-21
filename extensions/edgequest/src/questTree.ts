@@ -36,6 +36,14 @@ export class QuestTree implements vscode.TreeDataProvider<TreeNode> {
   private shown = 0;
   /** Changes with each search and filter, so rows open afresh. */
   private version = 0;
+  /** The folders open while nothing narrows the view, kept here: VS Code forgets a row's state once a filter has
+   *  hidden it (EDGEfx's finding, 2026-12-21), so clearing gives each folder its state back from this. */
+  private readonly openFolders = new Set<string>();
+  /** From the view's onDidExpandElement and onDidCollapseElement. */
+  folderOpened(n: TreeNode, open: boolean): void {
+    if (n.kind !== "folder" || this.hits || this.filter) return;
+    if (open) this.openFolders.add(n.path); else this.openFolders.delete(n.path);
+  }
   /** Tells the view what narrows it and what to say when it is empty. */
   onState: (s: { description?: string; empty?: string; message?: string; searching: boolean; filtering: boolean }) => void = () => undefined;
 
@@ -109,9 +117,10 @@ export class QuestTree implements vscode.TreeDataProvider<TreeNode> {
   getTreeItem(n: TreeNode): vscode.TreeItem {
     if (n.kind === "folder") {
       // A search or filter that leaves a few hundred files opens the folders, so the hits show.
-      const open = (this.hits || this.filter) && this.shown <= 300;
+      const narrowed = !!(this.hits || this.filter);
+      const open = narrowed ? this.shown <= 300 : this.openFolders.has(n.path);
       const item = new vscode.TreeItem(n.name, open ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.Collapsed);
-      item.id = `${this.version}:${n.path}`;
+      item.id = narrowed ? `${this.version}:${n.path}` : n.path;
       item.description = this.titles.get(n.path);
       item.tooltip = n.path;
       item.iconPath = new vscode.ThemeIcon("folder");

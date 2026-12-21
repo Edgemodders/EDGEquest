@@ -45,6 +45,16 @@ export class ProjectTree implements vscode.TreeDataProvider<Node>, vscode.Dispos
 
   // ---- Filter: narrows the quests, beats, checklist items and made files in place, by their names ----------
   private filter = "";
+  /** The rows open while no filter narrows the view, kept here: VS Code forgets a row's state once a filter has
+   *  hidden it, so clearing gives each its state back. */
+  private readonly openRows = new Map<string, boolean>();
+  private key(n: Node): string {
+    return `${n.kind}:${"file" in n ? n.file : "dir" in n ? n.dir : ""}${n.kind === "beat" ? `:${n.name}` : ""}`;
+  }
+  /** From the view's onDidExpandElement and onDidCollapseElement. */
+  rowOpened(n: Node, open: boolean): void {
+    if (!this.filter) this.openRows.set(this.key(n), open);
+  }
   /** Tells the view what narrows it and what to say when it is empty. */
   onState: (s: { description?: string; empty?: string; message?: string; filtering: boolean }) => void = () => undefined;
   get filterText(): string { return this.filter; }
@@ -153,9 +163,14 @@ export class ProjectTree implements vscode.TreeDataProvider<Node>, vscode.Dispos
   getTreeItem(node: Node): vscode.TreeItem {
     const t = this.row(node);
     // A filter opens the rows on the way to its matches.
-    if (this.filter && t.collapsibleState === vscode.TreeItemCollapsibleState.Collapsed) {
+    if (t.collapsibleState === vscode.TreeItemCollapsibleState.None) return t;
+    if (this.filter) {
       t.collapsibleState = vscode.TreeItemCollapsibleState.Expanded;
-      t.id = `filter:${this.filter}:${node.kind}:${"file" in node ? node.file : "dir" in node ? node.dir : ""}`;
+      t.id = `filter:${this.filter}:${this.key(node)}`;
+    } else {
+      const open = this.openRows.get(this.key(node));
+      if (open !== undefined) t.collapsibleState = open ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.Collapsed;
+      t.id = this.key(node);
     }
     return t;
   }

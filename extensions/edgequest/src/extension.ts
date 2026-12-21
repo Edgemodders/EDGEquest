@@ -9,7 +9,7 @@ import { addCopy, addStep, copyName, copyWords, readGameScene, storyFilesIn, rea
 import { isStoryFile, madeFiles, QuestMaker } from "./making";
 import { newQuest, ProjectTree } from "./projectTree";
 import { openRaw, QuestPages } from "./questPage";
-import { QuestTree } from "./questTree";
+import { QuestTree, type TreeNode } from "./questTree";
 import { StoryboardEditor } from "./storyboard";
 import { connectAssistant, installServer, registerWithEditor } from "./mcp";
 
@@ -304,6 +304,8 @@ export function activate(context: vscode.ExtensionContext): EDGEquestApi {
   context.subscriptions.push(...registerWithEditor(String(context.extension.packageJSON.version), log));
   tree = new QuestTree();
   view = vscode.window.createTreeView("edgequest.gameQuests", { treeDataProvider: tree, showCollapseAll: true });
+  view.onDidExpandElement((e) => tree.folderOpened(e.element as TreeNode, true));
+  view.onDidCollapseElement((e) => tree.folderOpened(e.element as TreeNode, false));
   tree.onState = (s) => {
     view.description = s.description;
     view.message = s.message;
@@ -324,6 +326,8 @@ export function activate(context: vscode.ExtensionContext): EDGEquestApi {
   const maker = new QuestMaker({ bridge: bridgeNow, index: () => index, log });
   const projects = new ProjectTree(() => redcode()?.project?.()?.dir);
   const projectView = vscode.window.createTreeView("edgequest.project", { treeDataProvider: projects });
+  projectView.onDidExpandElement((e) => projects.rowOpened(e.element, true));
+  projectView.onDidCollapseElement((e) => projects.rowOpened(e.element, false));
   projects.onState = (s) => {
     projectView.description = s.description;
     projectView.message = s.message;
