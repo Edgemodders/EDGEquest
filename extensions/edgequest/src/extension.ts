@@ -249,6 +249,16 @@ function storyTarget(given?: vscode.Uri | { file?: string }): vscode.Uri | undef
 
 let storyboards: StoryboardEditor | undefined;
 
+/** A wiki page in a tab of the editor's integrated browser, which has its own Open in External Browser (the
+ *  owner's word, 2026-12-22); the system browser where the editor has none (an older VS Code). */
+async function openWiki(url: string): Promise<void> {
+  try {
+    await vscode.commands.executeCommand("workbench.action.browser.open", url);
+  } catch {
+    await vscode.env.openExternal(vscode.Uri.parse(url));
+  }
+}
+
 /** Copies a game scene into a quest: which scene, which quest and which beat, asking for what is not given. The
  *  story file gets the scene and a step that plays it; making the quest copies the file. */
 async function copyScene(given: { from?: string; file?: string; beat?: string }, projects: string[]): Promise<void> {
@@ -357,7 +367,7 @@ export function activate(context: vscode.ExtensionContext): EDGEquestApi {
     view,
     vscode.commands.registerCommand("edgequest.showLog", () => output.show()),
     // The book in the side bar's top header (EDGEkit only, from its next release): the wiki's front page for EDGEquest.
-    vscode.commands.registerCommand("edgequest.openWiki", () => vscode.env.openExternal(vscode.Uri.parse("https://edgemodders.ai/wiki/edgequest/"))),
+    vscode.commands.registerCommand("edgequest.openWiki", () => openWiki("https://edgemodders.ai/wiki/edgequest/")),
     vscode.commands.registerCommand("edgequest.connectAssistant", () => connectAssistant(context.extensionPath, output)),
     vscode.commands.registerCommand("edgequest.refresh", () => refresh()),
     vscode.commands.registerCommand("edgequest.rebuildIndex", () => refresh(true)),
