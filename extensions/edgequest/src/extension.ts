@@ -356,6 +356,8 @@ export function activate(context: vscode.ExtensionContext): EDGEquestApi {
     output,
     view,
     vscode.commands.registerCommand("edgequest.showLog", () => output.show()),
+    // The book in the side bar's top header (EDGEkit only, from its next release): the wiki's front page for EDGEquest.
+    vscode.commands.registerCommand("edgequest.openWiki", () => vscode.env.openExternal(vscode.Uri.parse("https://edgemodders.ai/wiki/edgequest/"))),
     vscode.commands.registerCommand("edgequest.connectAssistant", () => connectAssistant(context.extensionPath, output)),
     vscode.commands.registerCommand("edgequest.refresh", () => refresh()),
     vscode.commands.registerCommand("edgequest.rebuildIndex", () => refresh(true)),

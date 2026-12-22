@@ -182,6 +182,12 @@
         "category": "EDGEquest"
       },
       {
+        "command": "edgequest.openWiki",
+        "title": "Open the EDGEquest Wiki",
+        "category": "EDGEquest",
+        "icon": "$(book)"
+      },
+      {
         "command": "edgequest.connectAssistant",
         "title": "Connect an Assistant (MCP)...",
         "category": "EDGEquest",
@@ -241,6 +247,13 @@
       }
     ],
     "menus": {
+      "viewContainer/title": [
+        {
+          "command": "edgequest.openWiki",
+          "when": "viewContainer == workbench.view.extension.edgequest",
+          "group": "navigation"
+        }
+      ],
       "view/title": [
         {
           "command": "edgequest.connectAssistant",
