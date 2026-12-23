@@ -5,7 +5,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
-import { addCopy, addStep, copyName, copyWords, readGameScene, storyFilesIn, readStory, contactName, gameContacts, BridgeClient, SharedBridge, type BridgeRequester, buildIndex, checkMarkdown, checkQuestMod, defaultCacheDir, modFromArchive, modFromFolder, findQuests, isGameFolder, isIndexCurrent, listGameFiles, loadIndex, resolveBridge, resolveGame, writeSpeakingFiles, type GameChoice, type QuestIndex, type SpeakingRequest, type SpeakingResult } from "./core";
+import { WikiBase, WikiHome, WikiPages, wikiPageForTab, addCopy, addStep, copyName, copyWords, readGameScene, storyFilesIn, readStory, contactName, gameContacts, BridgeClient, SharedBridge, type BridgeRequester, buildIndex, checkMarkdown, checkQuestMod, defaultCacheDir, modFromArchive, modFromFolder, findQuests, isGameFolder, isIndexCurrent, listGameFiles, loadIndex, resolveBridge, resolveGame, writeSpeakingFiles, type GameChoice, type QuestIndex, type SpeakingRequest, type SpeakingResult } from "./core";
 import { isStoryFile, madeFiles, QuestMaker } from "./making";
 import { newQuest, ProjectTree } from "./projectTree";
 import { openRaw, QuestPages } from "./questPage";
@@ -252,11 +252,14 @@ let storyboards: StoryboardEditor | undefined;
 /** A wiki page in a tab of the editor's integrated browser, which has its own Open in External Browser (the
  *  owner's word, 2026-12-22); the system browser where the editor has none (an older VS Code). */
 async function openWiki(url: string): Promise<void> {
-  try {
-    await vscode.commands.executeCommand("workbench.action.browser.open", url);
-  } catch {
-    await vscode.env.openExternal(vscode.Uri.parse(url));
+  // The integrated browser (the owner's word, 2026-12-22), else VS Code's Simple Browser, else the system browser.
+  for (const command of ["workbench.action.browser.open", "simpleBrowser.show"]) {
+    try {
+      await vscode.commands.executeCommand(command, url);
+      return;
+    } catch { /* not in this editor */ }
   }
+  await vscode.env.openExternal(vscode.Uri.parse(url));
 }
 
 /** Copies a game scene into a quest: which scene, which quest and which beat, asking for what is not given. The
@@ -367,7 +370,15 @@ export function activate(context: vscode.ExtensionContext): EDGEquestApi {
     view,
     vscode.commands.registerCommand("edgequest.showLog", () => output.show()),
     // The book in the side bar's top header (EDGEkit only, from its next release): the wiki's front page for EDGEquest.
-    vscode.commands.registerCommand("edgequest.openWiki", () => openWiki("https://edgemodders.ai/wiki/edgequest/")),
+    vscode.commands.registerCommand("edgequest.openWiki", () => openWiki(WikiBase + WikiHome)),
+    // A book on each view and on EDGEquest's editor tabs opens the wiki page on what it shows (#11).
+    ...Object.entries(WikiPages).map(([v, page]) => vscode.commands.registerCommand(`edgequest.wiki.${v}`, () => openWiki(WikiBase + page))),
+    vscode.commands.registerCommand("edgequest.wiki.editor", () => {
+      const tab = vscode.window.tabGroups.activeTabGroup.activeTab;
+      const input = tab?.input;
+      const viewType = input instanceof vscode.TabInputCustom || input instanceof vscode.TabInputWebview ? input.viewType : undefined;
+      return openWiki(WikiBase + wikiPageForTab(viewType, tab?.label));
+    }),
     vscode.commands.registerCommand("edgequest.connectAssistant", () => connectAssistant(context.extensionPath, output)),
     vscode.commands.registerCommand("edgequest.refresh", () => refresh()),
     vscode.commands.registerCommand("edgequest.rebuildIndex", () => refresh(true)),

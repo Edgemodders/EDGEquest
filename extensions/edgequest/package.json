@@ -188,6 +188,24 @@
         "icon": "$(book)"
       },
       {
+        "command": "edgequest.wiki.project",
+        "title": "Open the Project View in the Wiki",
+        "category": "EDGEquest",
+        "icon": "$(book)"
+      },
+      {
+        "command": "edgequest.wiki.gameQuests",
+        "title": "Open Game Quests in the Wiki",
+        "category": "EDGEquest",
+        "icon": "$(book)"
+      },
+      {
+        "command": "edgequest.wiki.editor",
+        "title": "Open This in the Wiki",
+        "category": "EDGEquest",
+        "icon": "$(book)"
+      },
+      {
         "command": "edgequest.connectAssistant",
         "title": "Connect an Assistant (MCP)...",
         "category": "EDGEquest",
@@ -256,6 +274,16 @@
       ],
       "view/title": [
         {
+          "command": "edgequest.wiki.project",
+          "when": "view == edgequest.project",
+          "group": "navigation@9"
+        },
+        {
+          "command": "edgequest.wiki.gameQuests",
+          "when": "view == edgequest.gameQuests",
+          "group": "navigation@9"
+        },
+        {
           "command": "edgequest.connectAssistant",
           "when": "view == edgequest.project",
           "group": "z_assistant@1"
@@ -323,6 +351,18 @@
       ],
       "commandPalette": [
         {
+          "command": "edgequest.wiki.project",
+          "when": "false"
+        },
+        {
+          "command": "edgequest.wiki.gameQuests",
+          "when": "false"
+        },
+        {
+          "command": "edgequest.wiki.editor",
+          "when": "false"
+        },
+        {
           "command": "edgequest.clearSearch",
           "when": "edgequest.searching"
         },
@@ -379,6 +419,11 @@
         }
       ],
       "editor/title": [
+        {
+          "command": "edgequest.wiki.editor",
+          "when": "activeCustomEditorId =~ /^edgequest\\./ || activeWebviewPanelId =~ /edgequest\\./",
+          "group": "navigation@99"
+        },
         {
           "command": "edgequest.openStoryboard",
           "when": "resourceFilename =~ /\\.quest\\.yaml$/ && activeCustomEditorId != edgequest.storyboard",
@@ -472,7 +517,8 @@
     "watch": "node esbuild.mjs --watch",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "smoke": "node scripts/smoke.mjs",
-    "unit": "node scripts/unit.mjs"
+    "unit": "node scripts/unit.mjs",
+    "check:wiki": "node scripts/wiki-check.mjs"
   },
   "dependencies": {
     "vscode-jsonrpc": "^9.0.3",
