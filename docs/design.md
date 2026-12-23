@@ -229,6 +229,40 @@ Asked for by REDnode on 2026-12-12 ([EDGEquest #12](https://github.com/Edgemodde
 | A made clip on another rig | A lip clip REDcode made on Jackie's (a man's) head rig moved Angie's lips, with the same line and timing (REDnode, 2026-12-12) |
 | Test | **In-game test 13 passed 2026-12-12** (docs/testing.md), run by REDnode's session with the owner on game 2.51, as REDnode's `scenes.play` test |
 
+## Animations in scenes (#6)
+
+**A draft, written 2026-12-22 at the owner's yes; not agreed.** [#6](https://github.com/Edgemodders/EDGEquest/issues/6) asks for the scenes' side of the platform's animation index: which animations each game scene plays, and by which actor. The index is EDGEdirector's ([its API](https://edgemodders.github.io/EDGEdirector/api.html), `searchAnimations`, built in EDGEdirector 0.0.6, read only). EDGEquest reads scenes, so it supplies that side, and later uses EDGEdirector's index for its own Animation picker.
+
+### What the game's scenes hold (read 2026-12-22, a sample of 105 of the 4,161 current scenes)
+
+| Event | Seen | What it names |
+|---|---|---|
+| `scnPlaySkAnimEvent` | 1,918 | One animation by name (`animName`, a `scnAnimName` of type `direct`), on an actor's component (`body`, `head`), with blends, a clip range and a stretch. The file it comes from is not in the event: it is one of the actor's cinematic or gameplay animation sets, listed in `resouresReferences` |
+| `scnChangeIdleAnimEvent` | 579 | An actor's idle, on a component, and its facial idle by gender |
+| `scnPlayRidAnimEvent` | 83 | An animation made for that scene (a "rid" animation), from `resouresReferences.ridAnimations`, at a marker |
+| `scneventsPlayRidCameraAnimEvent` | 48 | The scene's own camera move |
+| `scneventsSetAnimFeatureEvent`, `scnGameplayTransitionEvent` | 96, 85 | Settings for the animation graph (a passenger's pose, a state to return to): not animations |
+
+Across the sample, `resouresReferences` lists 342 cinematic sets, 71 gameplay sets, 295 rid animations and 246 lip sync sets.
+
+### The plan
+
+| Part | Proposal |
+|---|---|
+| **Read side first** | Core `sceneAnimations(scene)`: for one scene, each animation it plays, with the actor (by name, V included), the component, when in the scene it starts, its length, and the files it can come from: the actor's own sets for a named animation, the file itself for a rid animation. A named animation's exact file is settled by EDGEdirector, which reads the sets' animations; EDGEquest gives the candidates |
+| Where it shows | The scene page: a section step's events in words ("Judy plays `sit__chair__idle` on her body, 4.7 s"). MCP `quest_scene_anims` with a scene's path, and a member of `EDGEquestApi`, `sceneAnimations(path)`, for EDGEdirector |
+| Every scene | On request, the whole game (about 4,161 scenes, minutes, once per game version), kept in EDGEquest's cache folder like the quest index and the contacts. EDGEdirector asks for it once and merges it into its index ("the scenes that play this") |
+| **Write side later** | An `anim:` item in a story scene (who, which animation, from EDGEdirector's picker) waits until people stand in EDGEquest's scenes. Today a scene has V alone or a caller on the phone, and V in first person or a caller's hologram is not where a mod would play a body animation. *Unverified* which animations play on V in a scene of V alone |
+| The picker | When the write side comes: EDGEdirector's `searchAnimations` with the actor's entity or rig, and Open in EDGEdirector to see it play. Without EDGEdirector: typing a name, as the sound picker does without EDGEwave |
+| Agreeing with EDGEdirector | Once the owner agrees, the shape of `sceneAnimations` goes to EDGEdirector as a `request`, so it reads what it needs. Nothing is built before EDGEdirector says the shape suits its index |
+| Test | Read side: smoke on a known scene (the count of its animations and actors, a rid animation found); an editor test of the scene page and the MCP tool |
+
+### Questions for the owner
+
+1. Build the read side first, and leave the `anim:` item until people stand in scenes? **Recommended: yes**: it is what #6 asks, and the write side has nothing to animate yet.
+2. Read every scene only on request (EDGEdirector's, or a command), with the result kept in the cache? **Recommended: yes**, so the quest index's build stays as fast as it is.
+3. After the read side, does it ship with the release after 0.2.0? **Recommended: yes**: 0.2.0 is built and only waits on tests.
+
 ## Happenings
 
 Asked for by the owner on 2026-11-02: scripted moments in the city that may or may not belong to a quest, such as something that happens as V comes near. **Direction agreed the same day:** they are called happenings; EDGEquest makes them with its quest engine, and EDGEbuilder builds the stage. The rest of this section is a **proposal**, checked against the game's city scenes on game 2.5 ([formats](design/formats.html#city-scenes-how-the-game-stages-happenings-study-2026-11-02)).
