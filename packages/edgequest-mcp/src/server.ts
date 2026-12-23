@@ -104,12 +104,19 @@ const server = new McpServer(
   },
 );
 
+// MCP tool annotations (EDGEquest #10): Codex runs a read-only tool, or one that is not destructive and stays on
+// this PC, without asking, and asks before anything else. Claude Code asks by its own rules.
+const READ = { readOnlyHint: true, openWorldHint: false };
+/** Writes only in the modder's own project, or EDGEquest's cache: nothing of the game's or of another tool's. */
+const PROJECT = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
+
 server.registerTool(
   "quest_index",
   {
     description:
       "EDGEquest's quest index, built from the user's own game: every quest and phase with the facts, journal entries, scenes, phases and people or places it uses, and the journal's quest titles. " +
       "action 'status' says whether it exists and still matches the game; 'build' builds or rebuilds it (about 90 seconds, once per game version). quest_find builds it when missing.",
+    annotations: PROJECT,
     inputSchema: { action: z.enum(["status", "build"]).default("status") },
   },
   async ({ action }) => {
@@ -134,6 +141,7 @@ server.registerTool(
     description:
       "Find the game's quests and phases by words: a quest title (\"Pyramid Song\"), a file or folder name (sq030), a fact name, a journal entry's path or words, a scene, or a person or place by its NodeRef (judy). " +
       "Every word must match. Returns game paths with the quest each belongs to and why it matched; pass a path to quest_describe.",
+    annotations: READ,
     inputSchema: { query: z.string().min(1), limit: z.number().int().min(1).max(200).default(25) },
   },
   async ({ query, limit }) => {
@@ -153,6 +161,7 @@ server.registerTool(
   {
     description:
       "Who can call V on the phone with their picture: the game's own contacts, each with the id a story's phone call names (scenes: <name>: { call: <id>, lines: [...] }), the name the game shows, and whether V can reject the call. Optionally only those whose id or name has the words.",
+    annotations: READ,
     inputSchema: { query: z.string().optional().describe("Part of an id or a name, such as \"judy\" or \"regina\".") },
   },
   async ({ query }) => {
@@ -175,6 +184,7 @@ server.registerTool(
       "A .quest or .questphase in plain words: every step in reading order (wait until, if, set fact, journal, scene, phase, spawn and so on) with where it leads, " +
       "then the facts it sets and tests, its journal entries, the scenes and phases it plays, and the NodeRefs it uses. Also which quest it belongs to and which files play it, from the index when built. " +
       "For a story file (file: <id>.quest.yaml), its beats instead: the Storyboard in words, each beat with its objective and steps and where it goes on to, with the choice that leads there.",
+    annotations: READ,
     inputSchema: { ...Source, limit: z.number().int().min(20).max(5000).default(400).describe("The most step lines to list.") },
   },
   async ({ path: p, file, limit }) => {
@@ -212,6 +222,7 @@ server.registerTool(
     description:
       "A dialogue scene (.scene) in plain words: who is in it, its entry and exit points, then its steps in reading order with each line (speaker, to whom, text) and each choice (its options, conditions, and where each leads). " +
       "Text comes from the scene's own store (en-us where present).",
+    annotations: READ,
     inputSchema: { ...Source, limit: z.number().int().min(20).max(5000).default(600).describe("The most lines to list.") },
   },
   async ({ path: p, file, limit }) => {
@@ -232,6 +243,7 @@ server.registerTool(
       "how each phase starts, child phases' sockets, files that replace the game's own, journal entries and their texts, onscreens keys that clash with the game's, " +
       "scene lines without subtitles, leftovers from a copied scene, and the game's own facts the mod sets. Give archive (a mod .archive with its .xl beside it) or folder " +
       "(a WolvenKit project, or a folder of extracted files laid out by game path). Uses the quest index for the game-side checks.",
+    annotations: READ,
     inputSchema: {
       archive: z.string().optional().describe("A mod .archive, such as <game>\\archive\\pc\\mod\\MyQuest.archive; its .xl files beside it are read too."),
       folder: z.string().optional().describe("Or a WolvenKit project folder (with its .cpmodproj), or a folder of extracted files."),
@@ -260,6 +272,7 @@ server.registerTool(
       "the template's description), EDGEquest puts an item on the list with the EDGE tool that can do it; items written under todo: in the story file are listed too. " +
       "To add an item, write it under todo: in the story file (- Decide what the reward is); to tick one, give it done: true. Making the quest keeps the found items up to date " +
       "in the file. Open items never stop the quest from playing. Give story (a .quest.yaml) or project (a WolvenKit project: every story file at its top).",
+    annotations: READ,
     inputSchema: {
       story: z.string().optional().describe("A story file, <project>\\<id>.quest.yaml."),
       project: z.string().optional().describe("Or a WolvenKit project folder: lists the checklist of every story file at its top."),
@@ -291,6 +304,7 @@ server.registerTool(
       "A story file's spoken lines, each with how it is spoken (voice: direction, and say with ElevenLabs v3 [tags]; text is the subtitle, without the line's tags, and say what is spoken: say:, or the line with its tags) and its take's status from EDGEwave's voice.json: none, made, or stale (the line changed since). " +
       "Gives the lines in the shape EDGEwave's voice_lines takes, with the project, quest and archiveDir to pass it; voice_lines with redo and one line regenerates that line. " +
       "A line's id is stable only once it has a voice id: prepare: true writes one into every line of the story file first (comments kept), and a line whose voice id changed gets its old id and take back when its words are the same. Make the quest after voicing so the checklist updates.",
+    annotations: PROJECT,
     inputSchema: {
       story: z.string().describe("A story file, <project>\\<id>.quest.yaml."),
       scene: z.string().optional().describe("Only this scene's lines."),
@@ -370,6 +384,7 @@ server.registerTool(
     description:
       "Starts a new quest in a WolvenKit project: writes its story file (<project>\\<id>.quest.yaml), from EDGEquest's template (a place, a scene with a choice, two endings) or from the text you give, " +
       "and returns it with its beats, its problems and what is left on its checklist. Then change it with quest_edit, or write the file directly, and make its game files with quest_make. " + StoryFormat,
+    annotations: PROJECT,
     inputSchema: {
       project: z.string().describe("The WolvenKit project folder (the one holding its .cpmodproj)."),
       title: z.string().describe("The quest's title, as the journal shows it."),
@@ -430,6 +445,7 @@ server.registerTool(
       "Changes a story file in story words, as the Storyboard does: add, rename or delete a beat, say what follows a beat (setThen), send a choice to a beat (setGo), make an option yellow or white or give it a lifepath, attribute check or payment (setOption), say how a line is spoken (setVoice), tick a checklist item, " +
       "add, move or remove lines, choices and steps in their lists, add a scene, convert an old steps: list to beats, or set any value by its path. The edits apply in order and the file is written once, comments kept; an edit that cannot apply stops them all. " +
       "Returns the beats, the problems and what is left on the checklist. " + StoryFormat,
+    annotations: PROJECT,
     inputSchema: {
       story: z.string().describe("A story file, <project>\\<id>.quest.yaml."),
       edits: z.array(Edit).min(1),
@@ -498,6 +514,7 @@ server.registerTool(
       "Copies one of the game's own scenes into a quest as it is, so it plays there with the game's own voice and subtitles in every language: adds it to the story file (scenes: <name>: { copy: <path> }) and a step that plays it in a beat. " +
       "Says who is in it, its ways in and out (each way out can go to a beat: exits, or quest_edit's setExit; the others go on with the beat, and a rejected call rings again), and what it still has from its old quest: people that quest puts there, its place, the facts it asks for and sets, journal entries, sounds. Nothing in the copy is changed. " +
       "Best are scenes with V alone or on the phone; people of the old quest are missing when it does not run. Find scenes with quest_find and quest_describe, read one with quest_scene. The mod then carries a copy of the game's scene: tell the modder. Make the quest after (quest_make).",
+    annotations: PROJECT,
     inputSchema: {
       story: z.string().describe("A story file, <project>\\<id>.quest.yaml."),
       scene: z.string().describe("The game scene's path, such as base\\quest\\...\\x.scene."),
@@ -537,6 +554,7 @@ server.registerTool(
     description:
       "Makes a quest's game files from its story file in its WolvenKit project (the phase, journal, scenes, texts and .archive.xl), checks them with quest_check, and updates the story's checklist. " +
       "A made file changed by hand is kept, not overwritten. Pack and play it with REDcode (Pack and Play) or install it with EDGEdeck afterwards.",
+    annotations: PROJECT,
     inputSchema: { story: z.string().describe("A story file, <project>\\<id>.quest.yaml.") },
   },
   async ({ story: file }) => {
@@ -574,6 +592,7 @@ server.registerTool(
       "(per scene: wait for its fact, set it back to 0, play the scene around V, set <fact>_done to 1 when it ends, wait again; what REDnode's scenes.play waits for) and the .archive.xl that adds it under the game's root quest. " +
       "Files go under outDir at their game paths; pack them afterwards (REDcode's Pack, or the calling tool). The scene keeps the rules that stop the game crashing: its own actors numbered from 0 and V after them, every speaker in the scene, " +
       "no spawns of its own, no body idle (a workspot keeps the body), each speaker's lip sync set listed. Nothing is written when a rule is broken; the answer names it. The same as EDGEquest's extension API writeSpeakingFiles.",
+    annotations: PROJECT,
     inputSchema: {
       outDir: z.string().describe("The archive folder to write under: a WolvenKit project's source\\archive, or a folder you pack."),
       scenes: z.array(z.object({
