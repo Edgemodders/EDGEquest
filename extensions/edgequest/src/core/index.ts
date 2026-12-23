@@ -24,6 +24,8 @@ export * from "./write/layout";
 export * from "./write/make";
 export * from "./write/scene";
 export * from "./write/phase";
+export * from "./write/journal";
+export * from "./write/texts";
 export * from "./write/wk";
 export * from "./write/speaking";
 export type * from "./types";
