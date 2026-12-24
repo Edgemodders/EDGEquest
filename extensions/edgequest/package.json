@@ -296,12 +296,12 @@
         {
           "command": "edgequest.filter",
           "when": "view == edgequest.gameQuests",
-          "group": "navigation@0"
+          "group": "navigation@2"
         },
         {
           "command": "edgequest.clearFilter",
           "when": "view == edgequest.gameQuests && edgequest.filtering",
-          "group": "navigation@2"
+          "group": "navigation@3"
         },
         {
           "command": "edgequest.find",
@@ -311,7 +311,7 @@
         {
           "command": "edgequest.clearSearch",
           "when": "view == edgequest.gameQuests && edgequest.searching && !edgequest.filtering",
-          "group": "navigation@2"
+          "group": "navigation@3"
         },
         {
           "command": "edgequest.filterProject",
@@ -326,7 +326,7 @@
         {
           "command": "edgequest.refresh",
           "when": "view == edgequest.gameQuests",
-          "group": "navigation@2"
+          "group": "navigation@4"
         },
         {
           "command": "edgequest.rebuildIndex",
@@ -336,7 +336,7 @@
         {
           "command": "edgequest.check",
           "when": "view == edgequest.gameQuests",
-          "group": "navigation@3"
+          "group": "navigation@5"
         },
         {
           "command": "edgequest.newQuest",
