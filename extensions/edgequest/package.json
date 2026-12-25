@@ -265,13 +265,6 @@
       }
     ],
     "menus": {
-      "viewContainer/title": [
-        {
-          "command": "edgequest.openWiki",
-          "when": "viewContainer == workbench.view.extension.edgequest",
-          "group": "navigation"
-        }
-      ],
       "view/title": [
         {
           "command": "edgequest.wiki.project",

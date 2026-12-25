@@ -150,6 +150,14 @@ const check = (ok, what, detail = "") => {
     "the header shows the search and the filter, and an empty view says which emptied it", JSON.stringify([both, none]));
 }
 
+// EDGEkit's header book is only in the copy packaged for EDGEkit (tools/package-extension.mjs): VS Code reports the
+// proposed menu as an error, and the Marketplace refuses enabledApiProposals.
+{
+  const manifest = JSON.parse(fs.readFileSync(path.join(here, "..", "package.json"), "utf8"));
+  check(!manifest.contributes.menus["viewContainer/title"] && !manifest.enabledApiProposals && manifest.contributes.commands.some((c) => c.command === "edgequest.openWiki"),
+    "the source has no viewContainer/title and no enabledApiProposals, and keeps the Open the EDGEquest Wiki command");
+}
+
 // The Project view: what a project holds for EDGEquest.
 const proj = fs.mkdtempSync(path.join(os.tmpdir(), "edgequest-unit-"));
 try {
