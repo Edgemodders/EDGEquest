@@ -20,7 +20,9 @@
   let detailHidden = saved.detailHidden ?? true;
   let inTab = false;
   const pageOnly = document.body.dataset.mode === "page";
-  const save = () => vscode.setState({ selected, view, paneH, detailHidden });
+  // The header hidden down to one row by its Hide button.
+  let headHidden = !!saved.headHidden;
+  const save = () => vscode.setState({ selected, view, paneH, detailHidden, headHidden });
   const Grid = 16, TitleH = 32, InfoH = 22, PortH = 24;
 
   const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -32,8 +34,12 @@
 
   window.addEventListener("message", (e) => {
     if (e.data.type === "tab") {
+      const was = inTab;
       inTab = e.data.open;
       if (inTab && selected) post({ type: "selected", beat: selected }); // the new tab shows this beat
+      // The tab closed, by Back to the Storyboard or its own close: the page comes back below the board.
+      // Its button is pressed in the tab, which keeps its own state, so the board shows it here.
+      if (was && !inTab) { detailHidden = false; save(); }
       if (model) render();
       return;
     }
@@ -74,7 +80,7 @@
     const hidden = detailHidden || inTab;
     document.body.classList.toggle("detail-hidden", hidden);
     const tools = `<div class="detail-tools"><button class="small" data-act="toTab" title="Open the beat page in a tab of its own, which can sit beside or below the Storyboard or go to its own window; the two follow each other's beat. The board then has this whole page">To Tab</button></div>`;
-    const toggle = `<button class="splitter-toggle" data-act="toggleDetail" title="${hidden ? "Show the beat page" : "Hide the beat page"}" aria-expanded="${!hidden}">${hidden ? "˄" : "˅"}</button>`;
+    const toggle = inTab ? "" : `<button class="splitter-toggle" data-act="toggleDetail" title="${hidden ? "Show the beat page" : "Hide the beat page"}" aria-expanded="${!hidden}">${hidden ? "˄" : "˅"}</button>`;
     const tabNote = inTab ? `<span class="intab">The beat page is in its own tab. <a data-act="toTab">Show it</a> · <a data-act="fromTab">Bring it back here</a></span>`
       : hidden && model.board ? `<span class="intab">Double-click a beat, or press its settings button, to open its page.</span>` : "";
     app.innerHTML = header() + boardPane() +
@@ -89,8 +95,12 @@
     if (focus) app.querySelector(`[data-line="${CSS.escape(focus.split("|")[0])}"][data-field="${focus.split("|")[1]}"]`)?.focus();
   }
 
+  /** The header, or with Hide one row: "Storyboard → <quest>" and Show (the owner, 2026-12-26). */
   function header() {
+    if (headHidden) return `<header class="slim"><div class="kind">Storyboard → <span class="slimtitle">${esc(model.title)}</span></div>
+      <button class="small" data-act="toggleHead" title="Show the header again: the quest's id and description, and its buttons (+ Beat, Make, Made files, Layout, Open YAML)">Show</button></header>`;
     return `<header>
+      <button class="small headtoggle" data-act="toggleHead" title="Hide the header down to one row, for more room for the board">Hide</button>
       <div class="kind">Storyboard</div>
       <h1>${esc(model.title)}</h1>
       <div class="muted">${model.id ? `<code>${esc(model.id)}</code>` : ""}${model.description ? ` · ${esc(model.description)}` : ""}</div>
@@ -490,6 +500,7 @@
     if (!act && t.classList.contains("card")) return select(t.dataset.beat);
     if (act === "details") return openDetails(t.dataset.beat);
     if (act === "toggleDetail") { detailHidden = !detailHidden; save(); return render(); }
+    if (act === "toggleHead") { headHidden = !headHidden; save(); return render(); }
     if (act === "toTab") return post({ type: "toTab" });
     if (act === "fromTab") { detailHidden = false; save(); return post({ type: "fromTab" }); }
     if (act === "addBeat") post({ type: "addBeat", after: t.dataset.after });

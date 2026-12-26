@@ -3,7 +3,12 @@ html, body { height: 100%; }
 body { font-family: var(--vscode-font-family); font-size: var(--vscode-font-size); color: var(--vscode-foreground); background: var(--vscode-editor-background); padding: 0; margin: 0; overflow: hidden; }
 /* Three rows: the header, the board pane (its height set by the splitter), the beat page scrolling below. */
 #app { display: flex; flex-direction: column; height: 100vh; }
-header { flex: none; padding: .8em 1.2em .6em; border-bottom: 1px solid var(--vscode-panel-border); }
+header { flex: none; position: relative; padding: .8em 1.2em .6em; border-bottom: 1px solid var(--vscode-panel-border); }
+/* Hide at the header's top right; hidden, the header is one row: "Storyboard → <quest>" and Show. */
+header .headtoggle { position: absolute; top: .8em; right: 1.2em; }
+header.slim { display: flex; align-items: center; gap: 1em; padding: .35em 1.2em; }
+header.slim .kind { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+header.slim .slimtitle { text-transform: none; letter-spacing: normal; font-weight: 600; color: var(--vscode-foreground); }
 h1 { font-size: 1.4em; margin: .1em 0; }
 h2 { font-size: 1em; text-transform: uppercase; letter-spacing: .08em; color: var(--vscode-textLink-foreground); margin: 1.4em 0 .5em; }
 h3 { font-size: 1em; margin: 1em 0 .3em; display: flex; gap: .8em; align-items: baseline; }
