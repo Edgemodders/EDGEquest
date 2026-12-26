@@ -83,3 +83,21 @@ EDGEquest keeps a private claude.ai artifact, "Current Tests — EDGEquest" (htt
 ## Editor pictures (the owner's word, 2026-12-20; added here 2026-12-22)
 
 Every picture of the editor (VS Code or EDGEkit, the whole window or a part) wears the **REDnode HUD theme**, wherever a reader sees it: this repo's docs and README, the stores, Nexus, the wiki, the Current Tests page. A test copy of VS Code does not have it: before the first picture, install `edgemodders.rednode-hud-theme` into the scratch extensions folder, set `"workbench.colorTheme": "REDnode HUD"` in the scratch profile, and check the theme is there. EDGEkit has it built in. To check this repo's pictures: `python "../EDGEweb/tools/dashboard/shots_theme.py" --repo <this checkout>`; it only points, so look at a picture before retaking it. The game, a window over the game and other programs keep their own colours. The full rule is in EDGEweb's `CLAUDE.md`, under Wiki.
+
+## Side bar views: Search and Filter (EDGE rules, the owner's answers 2026-12-20 to 2026-12-26; added here 2026-12-26)
+
+The same in every EDGE tool; the full rules are in EDGEweb's `CLAUDE.md` (2ecd7b8).
+
+| Rule | In EDGEquest |
+|---|---|
+| Filter narrows the rows in place; Search lands its hits in the view | Game Quests has both, Project a Filter |
+| One Clear button, `$(clear-all)`, directly right of the funnel: the first press clears the filter, the next the search | Built (05ea75d, c65fc4d) |
+| The funnel is filled while a filter is on: `$(filter-filled)`, else `$(filter)` | **Not built yet**: both views always show `$(filter)` |
+| A row folded by hand while filtering or searching stays folded, through changed words and Clear, until a new filter after a Clear finds something inside it; the fold is written to the row's own state too. REDcode's `extensions/redcode/src/openRows.ts` (1d6be04) does it | **Not built yet**: `folderOpened` (questTree.ts) and `rowOpened` (projectTree.ts) ignore folds made under a filter or search |
+| The filter's and search's full state on a line above the rows (`view.message`), a short word in the header where there is room | Built (`core/viewFilter.ts`, header "search · filter") |
+| A short view may leave the Filter out where it is clutter, if this file says so | None left out |
+| A box that narrows rows on a tool's page is called a Filter | No page has one; the pickers' "Search:" boxes choose an item |
+
+Build the two missing rules with the next change to the views, with a test row in `docs/testing.md`.
+
+**Scripts and folders:** a script never clears a folder it did not make. The game folder, its October copy and EDGEdeck's library are read-only for scripts (after the game folder was emptied by another session's script on 2026-12-20).
