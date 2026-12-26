@@ -5,7 +5,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
-import { isProject, madeFilesOf, makeQuest, type BridgeClient, type MakeResult, type QuestIndex } from "./core";
+import { isProject, itemOfFile, madeFilesOf, makeQuest, type BridgeClient, type MakeResult, type QuestIndex } from "./core";
 
 export interface MakerHost {
   bridge(): Promise<BridgeClient>;
@@ -102,6 +102,13 @@ export class QuestMaker implements vscode.Disposable {
   private async makeOnce(uri: vscode.Uri, asked: boolean): Promise<MakeResult | undefined> {
     const file = uri.fsPath, project = path.dirname(file), name = path.basename(file);
     if (!isProject(project)) {
+      if (itemOfFile(file)) {
+        // The EDGE Library's copy: game files are made in a project, never in the Library.
+        this.diagnostics.set(uri, [new vscode.Diagnostic(new vscode.Range(0, 0, 0, 0), "This is the EDGE Library's copy of the quest. Its game files are made in a project: Add to Project from the Library view, then make it there.", vscode.DiagnosticSeverity.Information)]);
+        this.last.set(file.toLowerCase(), { text: "$(library) EDGEquest: the Library's copy", tooltip: `${name} is kept in the EDGE Library. Add it to a project to make its quest.`, problems: false });
+        if (asked) void vscode.window.showInformationMessage(`${name} is the EDGE Library's copy. Add it to a project from the Library view to make its quest.`);
+        return undefined;
+      }
       this.diagnostics.set(uri, [new vscode.Diagnostic(new vscode.Range(0, 0, 0, 0), "EDGEquest makes a quest from a story file at the top of a WolvenKit project (beside its .cpmodproj). This one is not, so nothing is made.", vscode.DiagnosticSeverity.Information)]);
       this.last.set(file.toLowerCase(), { text: "$(info) EDGEquest: not in a project", tooltip: `${name} is not at the top of a WolvenKit project (beside its .cpmodproj), so its quest is not made.`, problems: true });
       if (asked) void vscode.window.showWarningMessage(`${name} is not at the top of a WolvenKit project, so EDGEquest cannot make its quest.`);

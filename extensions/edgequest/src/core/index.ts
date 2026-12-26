@@ -4,6 +4,7 @@ export * from "./bridgeClient";
 export * from "./check";
 export * from "./checklist";
 export * from "./storyboard";
+export * from "./library";
 export * from "./voice";
 export * from "./calls";
 export * from "./copyScene";

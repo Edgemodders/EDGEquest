@@ -19,6 +19,7 @@ import {
   assignVoiceIds, edgewaveLines, hasPrompt, readStory, readVoiceRecord, sceneMarkdown, storyChecklist, storyLines, storyboard, storyboardMarkdown, takeBackTakes, takeStatus, usedBy,
   voiceArchiveDir, voiceFile, vscodeUserSettings, addBeat, beatNameFor, convertToBeats, deleteBeat, isProject, makeQuest, optionPath, renameObjective, setChoiceGo, setOption, setLineVoice, setPath, setThen,
   setTodoDone, storyTemplate, insertItem, moveItem, removeItem, addScene, setCall, addCopy, addStep, copyName, copyWords, readGameScene, setExit, contactName, gameContacts, writeSpeakingFiles, type QuestIndex, type SettingsReader,
+  libraryRoot, libraryQuests, addQuestToProject, newerInLibrary, storyFilesIn, QuestThereError,
 } from "../../../extensions/edgequest/src/core";
 
 declare const __VERSION__: string;
@@ -171,6 +172,68 @@ server.registerTool(
       const all = (await gameContacts(await getBridge(), cacheDir)).map((c) => ({ id: c.id, name: contactName(c, names), rejectable: c.rejectable }));
       const hits = q ? all.filter((c) => c.id.includes(q) || c.name.toLowerCase().includes(q)) : all;
       return text(hits.length ? hits.map((c) => `- \`${c.id}\`: ${c.name}${c.rejectable ? "" : " (V cannot reject their call)"}`).join("\n") : `Nobody who can call V matches "${query}". Leave query out for all ${all.length}.`);
+    } catch (e) {
+      return failure(e);
+    }
+  },
+);
+
+// The EDGE Library (2026-12-26): the folder every EDGE tool shares, where quests are kept for any project and
+// for other modders. Adding a quest to it waits on the Library's `quest` kind (EDGEbuilder #20).
+server.registerTool(
+  "quest_library",
+  {
+    description:
+      "The quests kept in the EDGE Library, the folder of the modder's own that every EDGE tool shares: each with its name, quest id, version, folder and story file. " +
+      "With project, also which of that project's quests came from the Library and whether the Library has a newer version. Take one into a project with quest_from_library.",
+    annotations: READ,
+    inputSchema: { project: z.string().optional().describe("A WolvenKit project folder, to say which of its quests came from the Library.") },
+  },
+  async ({ project }) => {
+    try {
+      const root = libraryRoot();
+      if (!root) return text("The modder has no EDGE Library yet. It is set up from EDGEquest's Library view (Set Up the Library) or by any other EDGE tool.");
+      const quests = libraryQuests(root);
+      const out = [`EDGE Library at ${root}: ${quests.length} quest${quests.length === 1 ? "" : "s"}.`, ...quests.map((q) => `- **${q.asset.name}** (\`${q.asset.quest}\`), version ${q.asset.version}, in ${q.place || "the top folder"}: ${q.story}`)];
+      if (project) for (const file of storyFilesIn(project)) {
+        const newer = newerInLibrary(project, file, quests);
+        if (newer) out.push(`${path.basename(file)} in the project came from the Library: version ${newer.had ?? "?"}, the Library has ${newer.item.asset.version}.`);
+      }
+      return text(out.join("\n"));
+    } catch (e) {
+      return failure(e);
+    }
+  },
+);
+
+server.registerTool(
+  "quest_from_library",
+  {
+    description:
+      "Copies a quest from the EDGE Library into a WolvenKit project: its story file to the project's top (where quest_make makes it from) and its voice takes, noted in the project's source/library.json. " +
+      "A story file of that name in the project is replaced only with replace: true (its changes since are lost). Also takes a newer version of a quest that came from the Library.",
+    annotations: PROJECT,
+    inputSchema: {
+      quest: z.string().describe("The quest's id or name, as quest_library lists it."),
+      project: z.string().describe("The WolvenKit project folder (the one holding its .cpmodproj)."),
+      replace: z.boolean().default(false).describe("Replace the project's story file of that name."),
+    },
+  },
+  async ({ quest, project, replace }) => {
+    try {
+      const root = libraryRoot();
+      if (!root) return failure("The modder has no EDGE Library yet.");
+      if (!isProject(project)) return failure(`${project} is not a WolvenKit project: it has no .cpmodproj.`);
+      const q = quest.trim().toLowerCase();
+      const hits = libraryQuests(root).filter((x) => x.asset.quest.toLowerCase() === q || x.asset.name.toLowerCase() === q);
+      if (hits.length !== 1) return failure(hits.length ? `${hits.length} Library quests are called "${quest}": ${hits.map((h) => `${h.place}/${h.asset.name}`).join(", ")}. Name it by its quest id.` : `No Library quest is called "${quest}". quest_library lists them.`);
+      try {
+        const files = addQuestToProject(root, hits[0], project, replace);
+        return text(`${hits[0].asset.name}, version ${hits[0].asset.version}, is in the project: ${files.map((f) => path.relative(project, f)).join(", ")}. Make its game files with quest_make.`);
+      } catch (e) {
+        if (e instanceof QuestThereError) return failure(`${e.message} Say replace: true to take the Library's version in its place (its changes since are lost).`);
+        throw e;
+      }
     } catch (e) {
       return failure(e);
     }

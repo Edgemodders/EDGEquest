@@ -45,6 +45,8 @@ The server needs REDbridge.exe and the game folder. It looks for them in order: 
 | `quest_scene` | A `.scene` in plain words: who is in it, each line with its speaker and text, each choice with its options and where each leads |
 | `quest_check` | Checks a quest mod's files against each other and the game, in plain words |
 | `quest_contacts` | Who can call V on the phone: the game's contacts, with the id a story's phone call names |
+| `quest_library` | The quests kept in the EDGE Library, the folder every EDGE tool shares, with their versions; with a project, which of its quests came from there and whether the Library's is newer |
+| `quest_from_library` | Copies a quest from the EDGE Library into a project, with its voice takes, noted in the project's `source/library.json` |
 | `quest_new` | Starts a quest in a WolvenKit project: writes its story file (`<id>.quest.yaml`) from the template or from text you give |
 | `quest_edit` | Changes a story file in story words: phone calls, beats, what follows a beat, a choice's beat, an option's kind (yellow, white, lifepath, check, payment), steps, lines, sounds and music |
 | `quest_copy_scene` | Copies one of the game's own scenes into a quest, with the game's voice and subtitles, and says what it still has from its old quest |

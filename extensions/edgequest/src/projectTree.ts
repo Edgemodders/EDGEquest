@@ -7,7 +7,7 @@ import * as os from "os";
 import * as path from "path";
 import * as vscode from "vscode";
 import * as fs from "fs";
-import { filterWords, matchesFilter, viewState, isProject, madeFilesOf, readStory, storyboard, storyChecklist, storyFilesIn, storyTemplate, beatNameFor, type ChecklistItem } from "./core";
+import { newerInLibrary, type LibraryQuest, filterWords, matchesFilter, viewState, isProject, madeFilesOf, readStory, storyboard, storyChecklist, storyFilesIn, storyTemplate, beatNameFor, type ChecklistItem } from "./core";
 
 type Node =
   | { kind: "project"; dir: string }
@@ -42,6 +42,9 @@ export class ProjectTree implements vscode.TreeDataProvider<Node>, vscode.Dispos
   private timer: NodeJS.Timeout | undefined;
 
   constructor(private readonly redcodeProject: () => string | undefined) {}
+
+  /** The EDGE Library's quests, for "newer in the Library" on quests taken from it; set by the Library view. */
+  libraryItems: () => LibraryQuest[] = () => [];
 
   // ---- Filter: narrows the quests, beats, checklist items and made files in place, by their names ----------
   private filter = "";
@@ -195,10 +198,12 @@ export class ProjectTree implements vscode.TreeDataProvider<Node>, vscode.Dispos
           desc = read.story ? (left ? `${left} to do` : "nothing to do") : `${read.problems.length} problem${read.problems.length === 1 ? "" : "s"}`;
         } catch { /* unreadable: shown by name */ }
         const t = new vscode.TreeItem(title, vscode.TreeItemCollapsibleState.Collapsed);
-        t.description = desc;
+        // A quest taken from the EDGE Library, when the Library has a newer version since.
+        const newer = newerInLibrary(path.dirname(node.file), node.file, this.libraryItems());
+        t.description = newer ? `${desc} · newer in the Library (v${newer.item.asset.version})` : desc;
         t.tooltip = node.file;
         t.iconPath = new vscode.ThemeIcon("book");
-        t.contextValue = "story";
+        t.contextValue = newer ? "storyNewer" : "story";
         t.resourceUri = vscode.Uri.file(node.file);
         t.command = open(node.file);
         return t;

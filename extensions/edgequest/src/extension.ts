@@ -11,6 +11,8 @@ import { newQuest, ProjectTree } from "./projectTree";
 import { openRaw, QuestPages } from "./questPage";
 import { QuestTree, type TreeNode } from "./questTree";
 import { StoryboardEditor } from "./storyboard";
+import { LibraryTree } from "./libraryTree";
+import { registerLibrary } from "./libraryCommands";
 import { connectAssistant, installServer, registerWithEditor } from "./mcp";
 
 /** The parts of REDcode's API (version 1, docs/api.md) EDGEquest uses. */
@@ -347,6 +349,12 @@ export function activate(context: vscode.ExtensionContext): EDGEquestApi {
     void vscode.commands.executeCommand("setContext", "edgequest.projectFiltering", s.filtering);
   };
   const refreshProjects = () => projects.later();
+  // The Library view, below the Project view: quests kept in the EDGE Library every EDGE tool shares.
+  const library = new LibraryTree();
+  projects.libraryItems = () => library.items;
+  library.onDidChangeTreeData(() => projects.later());
+  context.subscriptions.push(library, vscode.window.createTreeView("edgequest.library", { treeDataProvider: library }));
+  registerLibrary(context, { library, projects: () => projects.projects(), refreshProjects, gameFolder: () => redcode()?.gamePath(), log });
   // REDcode finds its project while it activates: read it once after activate(), then follow its changes.
   // Without REDcode (or when it could not start) the view shows workspace folders that are projects.
   const rc = vscode.extensions.getExtension<REDcodeApi>("edgemodders.redcode-cyberpunk");

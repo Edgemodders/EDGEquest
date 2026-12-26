@@ -49,6 +49,8 @@
     "onCommand:edgequest.make",
     "onCommand:edgequest.madeFiles",
     "onView:edgequest.project",
+    "onView:edgequest.library",
+    "onCommand:edgequest.library.setUp",
     "onCommand:edgequest.newQuest",
     "onCommand:edgequest.refreshProjects"
   ],
@@ -67,6 +69,10 @@
         {
           "id": "edgequest.project",
           "name": "Project"
+        },
+        {
+          "id": "edgequest.library",
+          "name": "Library"
         },
         {
           "id": "edgequest.gameQuests",
@@ -110,6 +116,21 @@
         "view": "edgequest.project",
         "contents": "This project has no quests yet. A quest is a story file you write in words; EDGEquest makes the game files from it.\nEDGEquest looks for story files (names ending in .quest.yaml) at the project's top, beside its .cpmodproj, and lists the files made from each under it (from the project's .edgequest folder).\n[New Quest](command:edgequest.newQuest)",
         "when": "edgequest.projectState == empty"
+      },
+      {
+        "view": "edgequest.library",
+        "contents": "The EDGE Library is one folder of your own that every EDGE tool shares, for the work you keep: quests here, sounds, props and effects from the other tools. A quest kept there can go into any project, and to other modders.\n[Set Up the Library](command:edgequest.library.setUp)",
+        "when": "!edgequest.libraryRoot"
+      },
+      {
+        "view": "edgequest.library",
+        "contents": "No quests in the EDGE Library yet. A quest kept there shows here, ready to add to any project.",
+        "when": "edgequest.libraryRoot && !edgequest.libraryKind"
+      },
+      {
+        "view": "edgequest.library",
+        "contents": "No quests in the EDGE Library yet. Right-click a quest in the Project view and choose Add to Library to keep it here.",
+        "when": "edgequest.libraryRoot && edgequest.libraryKind"
       }
     ],
     "commands": [
@@ -262,6 +283,46 @@
         "command": "edgequest.openMadeFile",
         "title": "Open Made File",
         "category": "EDGEquest"
+      },
+      {
+        "command": "edgequest.library.refresh",
+        "title": "Refresh the Library",
+        "category": "EDGEquest",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "edgequest.library.setUp",
+        "title": "Set Up the EDGE Library...",
+        "category": "EDGEquest"
+      },
+      {
+        "command": "edgequest.library.addToProject",
+        "title": "Add to Project",
+        "category": "EDGEquest",
+        "icon": "$(new-file)"
+      },
+      {
+        "command": "edgequest.library.reveal",
+        "title": "Reveal in File Explorer",
+        "category": "EDGEquest"
+      },
+      {
+        "command": "edgequest.library.remove",
+        "title": "Remove from Library...",
+        "category": "EDGEquest",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "edgequest.library.refreshQuest",
+        "title": "Refresh from Library",
+        "category": "EDGEquest",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "edgequest.library.add",
+        "title": "Add to Library",
+        "category": "EDGEquest",
+        "icon": "$(library)"
       }
     ],
     "menus": {
@@ -340,6 +401,11 @@
           "command": "edgequest.refreshProjects",
           "when": "view == edgequest.project",
           "group": "navigation@2"
+        },
+        {
+          "command": "edgequest.library.refresh",
+          "when": "view == edgequest.library",
+          "group": "navigation@1"
         }
       ],
       "commandPalette": [
@@ -402,6 +468,26 @@
         {
           "command": "edgequest.madeFiles",
           "when": "resourceFilename =~ /\\.quest\\.yaml$/"
+        },
+        {
+          "command": "edgequest.library.addToProject",
+          "when": "false"
+        },
+        {
+          "command": "edgequest.library.reveal",
+          "when": "false"
+        },
+        {
+          "command": "edgequest.library.remove",
+          "when": "false"
+        },
+        {
+          "command": "edgequest.library.refreshQuest",
+          "when": "false"
+        },
+        {
+          "command": "edgequest.library.add",
+          "when": "edgequest.libraryKind && resourceFilename =~ /\\.quest\\.yaml$/"
         }
       ],
       "explorer/context": [
@@ -431,17 +517,17 @@
       "view/item/context": [
         {
           "command": "edgequest.make",
-          "when": "view == edgequest.project && viewItem == story",
+          "when": "view == edgequest.project && viewItem =~ /^story(Newer)?$/",
           "group": "inline"
         },
         {
           "command": "edgequest.make",
-          "when": "view == edgequest.project && viewItem == story",
+          "when": "view == edgequest.project && viewItem =~ /^story(Newer)?$/",
           "group": "edgequest@1"
         },
         {
           "command": "edgequest.madeFiles",
-          "when": "view == edgequest.project && viewItem == story",
+          "when": "view == edgequest.project && viewItem =~ /^story(Newer)?$/",
           "group": "edgequest@2"
         },
         {
@@ -451,13 +537,53 @@
         },
         {
           "command": "edgequest.reveal",
-          "when": "view == edgequest.project && viewItem =~ /^(story|madeFile)$/",
+          "when": "view == edgequest.project && viewItem =~ /^(story|storyNewer|madeFile)$/",
           "group": "file@1"
         },
         {
           "command": "edgequest.copyPath",
-          "when": "view == edgequest.project && viewItem =~ /^(story|madeFile)$/",
+          "when": "view == edgequest.project && viewItem =~ /^(story|storyNewer|madeFile)$/",
           "group": "file@2"
+        },
+        {
+          "command": "edgequest.library.refreshQuest",
+          "when": "view == edgequest.project && viewItem == storyNewer",
+          "group": "inline"
+        },
+        {
+          "command": "edgequest.library.refreshQuest",
+          "when": "view == edgequest.project && viewItem == storyNewer",
+          "group": "library@1"
+        },
+        {
+          "command": "edgequest.library.add",
+          "when": "view == edgequest.project && viewItem =~ /^story(Newer)?$/ && edgequest.libraryKind",
+          "group": "library@2"
+        },
+        {
+          "command": "edgequest.library.addToProject",
+          "when": "view == edgequest.library && viewItem == libraryQuest",
+          "group": "inline@1"
+        },
+        {
+          "command": "edgequest.library.remove",
+          "when": "view == edgequest.library && viewItem == libraryQuest",
+          "group": "inline@9"
+        },
+        {
+          "command": "edgequest.library.addToProject",
+          "when": "view == edgequest.library && viewItem == libraryQuest",
+          "group": "edgequest@1"
+        },
+        {
+          "command": "edgequest.library.reveal",
+          "when": "view == edgequest.library && viewItem == libraryQuest",
+          "group": "file@1"
+        },
+        {
+          "command": "edgequest.library.remove",
+          "when": "view == edgequest.library && viewItem == libraryQuest",
+          "group": "file@9"
         }
       ]
     },
