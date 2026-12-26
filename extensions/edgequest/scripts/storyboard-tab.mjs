@@ -1,0 +1,129 @@
+// The Storyboard's beat page in a tab of its own, in a real VS Code (the owner's find of 2026-12-26: Back to the
+// Storyboard closed the tab but the page did not come back). Runs a VS Code of its own with this checkout's
+// EDGEquest, a scratch user folder and a scratch project holding a story from EDGEquest's template, and drives
+// the webviews over the DevTools protocol, as EDGEhack's smoke test does. It checks that the tab opens on the
+// beat chosen, that a beat picked in the tab shows on the board, and that the page comes back below the board
+// by Back to the Storyboard, by the board's "Bring it back here" and by the tab's own close. It writes only in
+// its own folder (%TEMP%\eqstoryboard). Build first.
+//   npm run build && node scripts/storyboard-tab.mjs
+// EQ_CODE: the Code.exe to run (default: EDGEwave's cached copy in %TEMP%\ewsmoke\vsc, else the per-user install).
+import { spawn } from "node:child_process";
+import * as fs from "node:fs";
+import { createRequire } from "node:module";
+import * as os from "node:os";
+import * as path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ext = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const core = createRequire(import.meta.url)(path.join(ext, "dist", "core.js"));
+const T = path.join(os.tmpdir(), "eqstoryboard");
+const cached = path.join(os.tmpdir(), "ewsmoke", "vsc");
+const cachedCode = fs.existsSync(cached) ? fs.readdirSync(cached).sort().reverse().map((d) => path.join(cached, d, "Code.exe")).find((f) => fs.existsSync(f)) : undefined;
+const CODE = process.env.EQ_CODE ?? cachedCode ?? path.join(process.env.LOCALAPPDATA ?? "", "Programs", "Microsoft VS Code", "Code.exe");
+const PORT = 9351;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const log = (...a) => console.log("[storyboard-tab]", ...a);
+if (!fs.existsSync(CODE)) throw new Error(`No VS Code at ${CODE}: set EQ_CODE`);
+
+// Only its own folder, which carries its mark.
+if (fs.existsSync(T) && !fs.existsSync(path.join(T, ".eqstoryboard"))) throw new Error(`${T} is not this script's folder`);
+fs.rmSync(T, { recursive: true, force: true });
+fs.mkdirSync(path.join(T, "ud", "User"), { recursive: true });
+fs.mkdirSync(path.join(T, "proj"), { recursive: true });
+fs.writeFileSync(path.join(T, ".eqstoryboard"), "");
+const story = path.join(T, "proj", "eq_tabtest.quest.yaml");
+fs.writeFileSync(story, core.storyTemplate({ title: "Tab Test", id: "eq_tabtest", author: "me" }));
+fs.writeFileSync(path.join(T, "ud", "User", "settings.json"), JSON.stringify({ "security.workspace.trust.enabled": false, "edgequest.makeOnSave": false, "workbench.startupEditor": "none" }));
+log("code", CODE);
+const dirs = ["--user-data-dir", path.join(T, "ud"), "--extensions-dir", path.join(T, "ex")];
+const code = spawn(CODE, ["--new-window", ...dirs, "--disable-extensions", "--extensionDevelopmentPath", ext, `--remote-debugging-port=${PORT}`, "--skip-welcome", "--skip-release-notes", "--disable-workspace-trust", path.join(T, "proj")], { stdio: "ignore" });
+// The story opens once EDGEquest has registered the Storyboard, in the same window: opened at once, it shows as text.
+setTimeout(() => spawn(CODE, ["--reuse-window", ...dirs, story], { stdio: "ignore" }), 12000);
+let failed = 0;
+const check = (ok, what) => { log(ok ? "ok  " : "FAIL", what); if (!ok) failed++; };
+const done = (msg) => { log(failed ? `FAILED: ${failed}` : "PASS", msg ?? ""); try { code.kill(); } catch {} setTimeout(() => process.exit(failed ? 1 : 0), 500); };
+setTimeout(() => { failed++; done("timed out"); }, 180000);
+
+// ---- DevTools: every frame's execution context, the webviews' among them
+let ws, nextId = 1;
+const waiting = new Map(), contexts = [];
+for (let i = 0; i < 60 && !ws; i++) {
+  try {
+    const page = (await (await fetch(`http://127.0.0.1:${PORT}/json`)).json()).find((p) => p.type === "page" && p.url.includes("workbench"));
+    if (page) { ws = new WebSocket(page.webSocketDebuggerUrl); await new Promise((r) => ws.addEventListener("open", r)); }
+  } catch {}
+  if (!ws) await sleep(1000);
+}
+if (!ws) { failed++; done("no DevTools target"); }
+const cdp = (method, params = {}, sessionId) => new Promise((resolve, reject) => { const id = nextId++; waiting.set(id, { resolve, reject }); ws.send(JSON.stringify({ id, method, params, sessionId })); });
+ws.addEventListener("message", (e) => {
+  const m = JSON.parse(e.data);
+  if (m.id && waiting.has(m.id)) { const w = waiting.get(m.id); waiting.delete(m.id); m.error ? w.reject(new Error(m.error.message)) : w.resolve(m.result); return; }
+  if (m.method === "Runtime.executionContextCreated") contexts.push({ id: m.params.context.id, origin: m.params.context.origin, sessionId: m.sessionId });
+  if (m.method === "Runtime.executionContextDestroyed") { const i = contexts.findIndex((c) => c.id === m.params.executionContextId && c.sessionId === m.sessionId); if (i >= 0) contexts.splice(i, 1); }
+  if (m.method === "Target.attachedToTarget") {
+    const s = m.params.sessionId;
+    cdp("Runtime.enable", {}, s).catch(() => {});
+    cdp("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, s).catch(() => {});
+    cdp("Runtime.runIfWaitingForDebugger", {}, s).catch(() => {});
+  }
+});
+await cdp("Runtime.enable");
+await cdp("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
+const evalIn = async (c, expression) => {
+  const r = await cdp("Runtime.evaluate", { expression, contextId: c.id, awaitPromise: true, returnByValue: true }, c.sessionId);
+  if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+  return r.result.value;
+};
+const webviews = () => contexts.filter((c) => c.origin.startsWith("vscode-webview"));
+async function pageWith(test, what, seconds = 60) {
+  for (let i = 0; i < seconds; i++) {
+    for (const c of webviews()) { try { if (await evalIn(c, test)) return c; } catch {} }
+    await sleep(1000);
+  }
+  failed++;
+  done(`${what} never appeared`);
+  await sleep(100000);
+}
+const run = (c, js) => evalIn(c, `(async () => { ${js} })()`);
+const state = (c) => run(c, `return { page: !!document.querySelector('.detail'), beat: document.querySelector('.beat h2')?.textContent ?? '', note: document.querySelector('.intab')?.textContent ?? '' };`);
+const tabsOpen = async () => { let n = 0; for (const c of webviews()) { try { if (await evalIn(c, "document.body.dataset.mode === 'page'")) n++; } catch {} } return n; };
+const isTab = "document.body.dataset.mode === 'page' && !!document.querySelector('.beat')";
+const same = (a, b) => (a ?? "").toLowerCase() === (b ?? "").toLowerCase();
+
+// 1. A double-click opens the first beat's page; To Tab opens it in a tab on that beat; Back to the Storyboard brings it back.
+const board = await pageWith("!!document.querySelector('.board .card')", "the Storyboard", 90);
+const first = await run(board, `const c = document.querySelector('.card'); c.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); await new Promise(r => setTimeout(r, 300)); return c.querySelector('.title').textContent;`);
+check((await state(board)).page, `a double-click on "${first}" opens its page below the board`);
+await run(board, `document.querySelector('[data-act="toTab"]').click();`);
+const tab = await pageWith(isTab, "the beat page's tab", 30);
+await sleep(700);
+const inTab = await state(tab), boardNow = await state(board);
+check(same(inTab.beat, first), `the tab opens on the beat chosen: ${inTab.beat}`);
+check(!boardNow.page && /own tab/.test(boardNow.note), "the board has the whole tab, and says where the page is");
+await run(tab, `document.querySelector('[data-act="fromTab"]').click();`);
+await sleep(1500);
+const back = await state(board);
+check(back.page && (await tabsOpen()) === 0, `Back to the Storyboard: the tab closes and the page is back below the board (${back.beat})`);
+
+// 2. A beat picked in the tab shows on the board; the board's "Bring it back here" closes the tab.
+await run(board, `document.querySelector('[data-act="toTab"]').click();`);
+const tab2 = await pageWith(isTab, "the second tab", 30);
+await sleep(700);
+await run(tab2, `document.querySelector('a[data-select]')?.click();`); // the page's Then → link: the next beat
+await sleep(700);
+const picked = await run(tab2, `return document.querySelector('.beat h2')?.textContent;`);
+const onBoard = await run(board, `return document.querySelector('.card.selected .title')?.textContent;`);
+check(!!picked && same(picked, onBoard), `a beat picked in the tab is picked on the board: ${picked} / ${onBoard}`);
+await run(board, `document.querySelector('.intab [data-act="fromTab"]').click();`);
+await sleep(1500);
+check((await state(board)).page && (await tabsOpen()) === 0, "the board's Bring it back here: the tab closes and the page is back");
+
+// 3. The tab's own close (Ctrl+F4 on the focused tab).
+await run(board, `document.querySelector('[data-act="toTab"]').click();`);
+await pageWith(isTab, "the third tab", 30);
+await sleep(1000);
+for (const type of ["rawKeyDown", "keyUp"]) await cdp("Input.dispatchKeyEvent", { type, key: "F4", code: "F4", windowsVirtualKeyCode: 115, modifiers: 2 });
+await sleep(1500);
+check((await state(board)).page && (await tabsOpen()) === 0, "the tab's own close: the page is back below the board");
+done();

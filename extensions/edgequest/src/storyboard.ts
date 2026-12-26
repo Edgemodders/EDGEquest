@@ -121,10 +121,12 @@ export class StoryboardEditor implements vscode.CustomTextEditorProvider {
         this.log(`Storyboard: ${e instanceof Error ? e.message : String(e)}`);
       }
     };
+    // The beat last chosen on either, for a tab that opens after it was chosen.
+    let current: string | undefined;
     const others = (from: vscode.Webview, m: unknown) => { for (const v of views) if (v !== from) void v.postMessage(m); };
     const attach = (view: vscode.Webview) => view.onDidReceiveMessage((m: Message) => {
       // The two follow each other's beat; To Tab opens the page's tab, or shows it when it is open.
-      if (m.type === "selected") return others(view, { type: "select", beat: m.beat });
+      if (m.type === "selected") { current = m.beat; return others(view, { type: "select", beat: m.beat }); }
       if (m.type === "toTab") return openTab();
       if (m.type === "fromTab") return this.tabs.get(key)?.dispose();
       if (m.type === "ready" && view === panel.webview) void view.postMessage({ type: "tab", open: this.tabs.has(key) });
@@ -133,6 +135,8 @@ export class StoryboardEditor implements vscode.CustomTextEditorProvider {
         if (!(e instanceof StoryEditError)) this.log(`Storyboard: ${msg}`);
         void vscode.window.showWarningMessage(msg);
       });
+      // A new tab hears the beat chosen once its page listens (a message sent before that is lost), after its model.
+      if (m.type === "ready" && view !== panel.webview && current) void view.postMessage({ type: "select", beat: current });
     });
     const openTab = () => {
       const open = this.tabs.get(key);
@@ -142,14 +146,19 @@ export class StoryboardEditor implements vscode.CustomTextEditorProvider {
       tab.iconPath = vscode.Uri.joinPath(this.context.extensionUri, "images", "activity.svg");
       tab.webview.html = this.html(tab.webview, media, "page");
       this.tabs.set(key, tab);
-      views.add(tab.webview);
-      const sub = attach(tab.webview);
+      // Kept here: a closed tab's .webview throws, so its close handler must not ask for it.
+      const tabView = tab.webview;
+      views.add(tabView);
+      const sub = attach(tabView);
       void panel.webview.postMessage({ type: "tab", open: true });
+      // Closed, by Back to the Storyboard or its own close: the Storyboard is told, so its page comes back. (The
+      // handler asked the closed tab for its webview first, which threw, so the Storyboard never heard: the
+      // owner's find of 2026-12-26, reproduced in VS Code.)
       tab.onDidDispose(() => {
-        views.delete(tab.webview);
-        sub.dispose();
+        views.delete(tabView);
         if (this.tabs.get(key) === tab) this.tabs.delete(key);
-        void panel.webview.postMessage({ type: "tab", open: false });
+        void Promise.resolve(panel.webview.postMessage({ type: "tab", open: false })).then(undefined, () => undefined);
+        try { sub.dispose(); } catch { /* gone with its webview */ }
       });
     };
     let timer: NodeJS.Timeout | undefined;
