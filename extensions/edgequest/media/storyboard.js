@@ -15,7 +15,13 @@
   let moved = saved.moved || {};
   let details = saved.details || "below";
   let drawerOpen = !!saved.drawerOpen;
-  const save = () => vscode.setState({ selected, view, paneH, moved, details, drawerOpen });
+  // The beat page below the board hidden by the splitter's button, or in a tab of its own (the owner,
+  // 2026-12-26: as REDcode's viewer splitter and its sector tree's To Tab). This page is that tab when
+  // the body's mode is "page": it draws only the beat page and follows the Storyboard's beat.
+  let detailHidden = !!saved.detailHidden;
+  let inTab = false;
+  const pageOnly = document.body.dataset.mode === "page";
+  const save = () => vscode.setState({ selected, view, paneH, moved, details, drawerOpen, detailHidden });
   const Grid = 16, TitleH = 32, InfoH = 22, PortH = 24;
 
   const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -26,6 +32,21 @@
   const ZoomMin = 0.25, ZoomMax = 2.5;
 
   window.addEventListener("message", (e) => {
+    if (e.data.type === "tab") {
+      inTab = e.data.open;
+      if (inTab && selected) post({ type: "selected", beat: selected }); // the new tab shows this beat
+      if (model) render();
+      return;
+    }
+    if (e.data.type === "select") {
+      if (!model) { selected = e.data.beat; save(); return; } // a new tab hears the beat before its story comes
+      if (!model.beats[e.data.beat] || e.data.beat === selected) return;
+      selected = e.data.beat;
+      save();
+      render();
+      if (!pageOnly) showCard(selected);
+      return;
+    }
     if (e.data.type !== "model") return;
     model = e.data.model;
     // The page is read from disk, the extension from its build: a build older than this page sends no ports.
@@ -41,13 +62,27 @@
   function render() {
     const keepY = app.querySelector(".detail")?.scrollTop ?? 0;
     const focus = document.activeElement?.dataset?.field ? `${document.activeElement.dataset.line}|${document.activeElement.dataset.field}` : "";
+    if (pageOnly) {
+      app.innerHTML = `<header class="tabhead"><div class="kind">Beat page · ${esc(model.title)}</div>
+        <button data-act="fromTab" title="Close this tab and show the beat page on the Storyboard again">Back to the Storyboard</button></header>` +
+        `<div class="detail">${notices()}${beatPage()}${checklist()}</div>`;
+      app.querySelector(".detail").scrollTop = keepY;
+      keepFlash();
+      if (focus) app.querySelector(`[data-line="${CSS.escape(focus.split("|")[0])}"][data-field="${focus.split("|")[1]}"]`)?.focus();
+      return;
+    }
     document.body.dataset.details = details;
-    document.body.classList.toggle("drawer-open", details !== "below" && drawerOpen);
-    const close = details === "below" ? "" : `<button class="icon close" data-act="closeDrawer" title="Close (Esc)">✕</button>`;
+    const hidden = details === "below" && (detailHidden || inTab);
+    document.body.classList.toggle("detail-hidden", hidden);
+    document.body.classList.toggle("drawer-open", details !== "below" && drawerOpen && !inTab);
+    const tools = `<div class="detail-tools"><button class="small" data-act="toTab" title="Open the beat page in a tab of its own, which can sit beside or below the Storyboard or go to its own window; the two follow each other's beat. The board then has this whole page">To Tab</button>${details === "below" ? "" : `<button class="icon close" data-act="closeDrawer" title="Close (Esc)">✕</button>`}</div>`;
+    const toggle = details !== "below" ? "" : `<button class="splitter-toggle" data-act="toggleDetail" title="${hidden ? "Show the beat page" : "Hide the beat page"}" aria-expanded="${!hidden}">${hidden ? "˄" : "˅"}</button>`;
+    const tabNote = inTab ? `<span class="intab">The beat page is in its own tab. <a data-act="toTab">Show it</a> · <a data-act="fromTab">Bring it back here</a></span>` : "";
     app.innerHTML = header() + boardPane() +
-      `<div class="splitter" title="Drag to resize the board. Double-click to fit it to the story."></div>` +
-      `<div class="detail">${close}${notices()}${beatPage()}${checklist()}</div>`;
-    app.querySelector(".detail").scrollTop = keepY;
+      `<div class="splitter" title="${hidden ? "" : "Drag to resize the board. Double-click to fit it to the story."}">${toggle}${tabNote}</div>` +
+      (inTab || hidden ? "" : `<div class="detail">${tools}${notices()}${beatPage()}${checklist()}</div>`);
+    const detail = app.querySelector(".detail");
+    if (detail) detail.scrollTop = keepY;
     app.style.setProperty("--top", `${app.querySelector("header").offsetHeight}px`);
     sizePane();
     applyView();
@@ -88,7 +123,8 @@
   function sizePane() {
     const pane = app.querySelector(".pane");
     if (!pane) return;
-    if (details !== "below") { pane.style.height = ""; return; } // a drawer: the board takes the whole page
+    // A drawer, or the beat page hidden or in its tab: the board takes the whole page.
+    if (details !== "below" || detailHidden || inTab) { pane.style.height = ""; return; }
     if (paneH === undefined) paneH = clampH(Math.min(model.board?.height ?? 160, window.innerHeight * 0.5));
     pane.style.height = `${clampH(paneH)}px`;
   }
@@ -161,6 +197,7 @@
   const toBoard = (e) => { const r = viewport().getBoundingClientRect(); return { x: (e.clientX - r.left - view.x) / view.z, y: (e.clientY - r.top - view.y) / view.z }; };
   app.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
+    if (e.target.closest(".splitter") && (e.target.closest("button,a") || detailHidden || inTab)) return; // its button and links are clicks
     if (e.target.closest(".splitter")) {
       split = { y: e.clientY, h: clampH(paneH), el: e.target.closest(".splitter") };
       split.el.setPointerCapture(e.pointerId);
@@ -232,7 +269,7 @@
   app.addEventListener("pointerup", endDrag);
   app.addEventListener("pointercancel", endDrag);
   app.addEventListener("dblclick", (e) => {
-    if (!e.target.closest(".splitter") || !model.board) return;
+    if (!e.target.closest(".splitter") || e.target.closest("button,a") || detailHidden || inTab || !model.board) return;
     paneH = clampH(model.board.height * view.z + 12);
     sizePane();
     save();
@@ -454,6 +491,9 @@
     if (!act && t.classList.contains("card")) return select(t.dataset.beat);
     if (act === "details") return openDetails(t.dataset.beat);
     if (act === "closeDrawer") { drawerOpen = false; save(); return render(); }
+    if (act === "toggleDetail") { detailHidden = !detailHidden; save(); return render(); }
+    if (act === "toTab") return post({ type: "toTab" });
+    if (act === "fromTab") { detailHidden = false; save(); return post({ type: "fromTab" }); }
     if (act === "addBeat") post({ type: "addBeat", after: t.dataset.after });
     else if (act === "rename") post({ type: "rename", beat: t.dataset.beat });
     else if (act === "delete") post({ type: "delete", beat: t.dataset.beat });
@@ -490,7 +530,9 @@
     if (card && !e.target.closest(".out")) openDetails(card.dataset.beat);
   });
   function openDetails(beat) {
-    drawerOpen = details !== "below";
+    if (inTab) post({ type: "toTab" }); // shows the tab, which follows the beat chosen below
+    else if (details === "below") detailHidden = false;
+    else drawerOpen = true;
     select(beat);
     showCard(beat);
   }
@@ -533,8 +575,10 @@
     selected = name;
     save();
     render();
-    app.querySelector(".detail").scrollTop = 0;
-    if (fromLink) showCard(name);
+    const detail = app.querySelector(".detail");
+    if (detail) detail.scrollTop = 0;
+    post({ type: "selected", beat: name }); // the other view (the beat page's tab, or its Storyboard) follows
+    if (fromLink && !pageOnly) showCard(name);
   }
 
   // A click flashes its button for 100 ms (EDGEfx's buttons.css), a script's too. A redraw in that time puts the

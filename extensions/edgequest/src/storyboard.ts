@@ -17,6 +17,10 @@ type Path = (string | number)[];
 
 type Message =
   | { type: "ready" }
+  // The beat page in a tab of its own (the owner, 2026-12-26, as REDcode's sector tree's To Tab).
+  | { type: "selected"; beat: string }
+  | { type: "toTab" }
+  | { type: "fromTab" }
   | { type: "yaml"; line?: number }
   | { type: "addBeat"; after?: string }
   | { type: "rename"; beat: string }
@@ -102,14 +106,48 @@ export class StoryboardEditor implements vscode.CustomTextEditorProvider {
     const takes = vscode.Uri.file(path.join(project, "source", "raw", "edgewave"));
     panel.webview.options = { enableScripts: true, localResourceRoots: [media, takes] };
     panel.webview.html = this.html(panel.webview, media);
+    const key = document.uri.toString();
+    // The Storyboard, and the beat page when it is in a tab of its own: both draw the same model.
+    const views = new Set<vscode.Webview>([panel.webview]);
     const post = () => {
       try {
-        const key = document.uri.toString(), show = this.showNext.get(key);
-        void panel.webview.postMessage({ type: "model", show, model: withTakeUris(boardModel(document.getText(), document.uri.fsPath), project, panel.webview) });
+        const show = this.showNext.get(key), model = boardModel(document.getText(), document.uri.fsPath);
+        for (const v of views) void v.postMessage({ type: "model", show, model: withTakeUris(model, project, v) });
         this.showNext.delete(key);
       } catch (e) {
         this.log(`Storyboard: ${e instanceof Error ? e.message : String(e)}`);
       }
+    };
+    const others = (from: vscode.Webview, m: unknown) => { for (const v of views) if (v !== from) void v.postMessage(m); };
+    const attach = (view: vscode.Webview) => view.onDidReceiveMessage((m: Message) => {
+      // The two follow each other's beat; To Tab opens the page's tab, or shows it when it is open.
+      if (m.type === "selected") return others(view, { type: "select", beat: m.beat });
+      if (m.type === "toTab") return openTab();
+      if (m.type === "fromTab") return this.tabs.get(key)?.dispose();
+      if (m.type === "ready" && view === panel.webview) void view.postMessage({ type: "tab", open: this.tabs.has(key) });
+      void this.handle(m, document, post).catch((e) => {
+        const msg = e instanceof Error ? e.message : String(e);
+        if (!(e instanceof StoryEditError)) this.log(`Storyboard: ${msg}`);
+        void vscode.window.showWarningMessage(msg);
+      });
+    });
+    const openTab = () => {
+      const open = this.tabs.get(key);
+      if (open) return open.reveal();
+      const tab = vscode.window.createWebviewPanel("edgequest.beatPage", `${path.basename(document.uri.fsPath)} · Beat page`,
+        { viewColumn: vscode.ViewColumn.Beside, preserveFocus: false }, { enableScripts: true, localResourceRoots: [media, takes], retainContextWhenHidden: true });
+      tab.iconPath = vscode.Uri.joinPath(this.context.extensionUri, "images", "activity.svg");
+      tab.webview.html = this.html(tab.webview, media, "page");
+      this.tabs.set(key, tab);
+      views.add(tab.webview);
+      const sub = attach(tab.webview);
+      void panel.webview.postMessage({ type: "tab", open: true });
+      tab.onDidDispose(() => {
+        views.delete(tab.webview);
+        sub.dispose();
+        if (this.tabs.get(key) === tab) this.tabs.delete(key);
+        void panel.webview.postMessage({ type: "tab", open: false });
+      });
     };
     let timer: NodeJS.Timeout | undefined;
     const later = () => { clearTimeout(timer); timer = setTimeout(post, 200); };
@@ -120,13 +158,16 @@ export class StoryboardEditor implements vscode.CustomTextEditorProvider {
       watcher, watcher.onDidChange(later), watcher.onDidCreate(later), watcher.onDidDelete(later),
     ];
     this.open.set(document.uri.toString(), post);
-    panel.onDidDispose(() => { subs.forEach((s) => s.dispose()); if (this.open.get(document.uri.toString()) === post) this.open.delete(document.uri.toString()); });
-    panel.webview.onDidReceiveMessage((m: Message) => void this.handle(m, document, post).catch((e) => {
-      const msg = e instanceof Error ? e.message : String(e);
-      if (!(e instanceof StoryEditError)) this.log(`Storyboard: ${msg}`);
-      void vscode.window.showWarningMessage(msg);
-    }));
+    panel.onDidDispose(() => {
+      subs.forEach((s) => s.dispose());
+      this.tabs.get(key)?.dispose(); // the beat page's tab goes with its Storyboard
+      if (this.open.get(key) === post) this.open.delete(key);
+    });
+    attach(panel.webview);
   }
+
+  /** The beat pages in tabs of their own, by story file. */
+  private readonly tabs = new Map<string, vscode.WebviewPanel>();
 
   private async edit(document: vscode.TextDocument, change: (text: string) => string): Promise<void> {
     const next = change(document.getText());
@@ -353,7 +394,8 @@ export class StoryboardEditor implements vscode.CustomTextEditorProvider {
     );
   }
 
-  private html(webview: vscode.Webview, media: vscode.Uri): string {
+  /** The page; mode "page" draws only the beat page, for its tab. */
+  private html(webview: vscode.Webview, media: vscode.Uri, mode: "board" | "page" = "board"): string {
     const nonce = Array.from({ length: 24 }, () => "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"[Math.floor(Math.random() * 62)]).join("");
     const css = webview.asWebviewUri(vscode.Uri.joinPath(media, "storyboard.css"));
     const js = webview.asWebviewUri(vscode.Uri.joinPath(media, "storyboard.js"));
@@ -362,7 +404,7 @@ export class StoryboardEditor implements vscode.CustomTextEditorProvider {
     return `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}'; media-src ${webview.cspSource};">
 <link rel="stylesheet" href="${css}"><link rel="stylesheet" href="${buttons}"></head>
-<body><div id="app"><p class="muted">Reading the story…</p></div>
+<body data-mode="${mode}"><div id="app"><p class="muted">Reading the story…</p></div>
 <script nonce="${nonce}" src="${js}"></script></body></html>`;
   }
 }
