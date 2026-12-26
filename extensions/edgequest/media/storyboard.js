@@ -28,6 +28,11 @@
   window.addEventListener("message", (e) => {
     if (e.data.type !== "model") return;
     model = e.data.model;
+    // The page is read from disk, the extension from its build: a build older than this page sends no ports.
+    if (model.board && !model.board.outs) {
+      app.innerHTML = `<p class="problems">This Storyboard page is newer than the extension's build: run <code>npm run build</code>, then restart the extension (Developer: Restart Extension Host, or F5 again).</p>`;
+      return;
+    }
     if (!model.beats[selected]) selected = model.beatNames[0]?.name;
     if (e.data.show && model.beats[e.data.show]) return select(e.data.show, true);
     render();
