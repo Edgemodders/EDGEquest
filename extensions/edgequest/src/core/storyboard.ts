@@ -2,6 +2,7 @@
 // beat, titled with its journal objective; an arrow is the beat that follows, or the beat a choice goes
 // to, labelled with that choice. The VS Code Storyboard draws this; quest_describe gives it in words.
 
+import * as fs from "fs";
 import * as path from "path";
 import { DefaultRetry, alwaysGoes, mainOption, optionItemsPath, optionTag, readStory, storyChecklist, type Beat, type SceneItem, type SceneSpec, type Story, type StoryStep } from "./story";
 import type { ChecklistItem } from "./checklist";
@@ -271,6 +272,42 @@ function copyModel(spec: SceneSpec, info?: CopiedScene): NonNullable<BoardModel[
   };
 }
 
+// ---- blocks moved by hand ------------------------------------------------------------------------
+// Kept in the project, out of the story file, so the story stays the story (the owner, 2026-12-26):
+// .edgequest/<id>.board.json, { "format": 1, "places": { "<beat>": { "x": 0, "y": 0 } } }. A beat with no
+// place, such as a new one, takes the automatic layout's; Layout forgets them all.
+
+type Places = Record<string, { x: number; y: number }>;
+export const boardPlacesFile = (project: string, id: string): string => path.join(project, ".edgequest", `${id}.board.json`);
+
+export function readBoardPlaces(project: string, id: string): Places {
+  try {
+    const j = JSON.parse(fs.readFileSync(boardPlacesFile(project, id), "utf8"));
+    const out: Places = {};
+    if (j?.format === 1 && j.places && typeof j.places === "object")
+      for (const [beat, p] of Object.entries(j.places as Record<string, { x?: unknown; y?: unknown }>))
+        if (Number.isFinite(p?.x) && Number.isFinite(p?.y)) out[beat] = { x: p.x as number, y: p.y as number };
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+/** Keeps a block's place, or forgets it with no place given. */
+export function placeBlock(project: string, id: string, beat: string, at?: { x: number; y: number }): void {
+  const places = readBoardPlaces(project, id);
+  if (at) places[beat] = { x: Math.round(at.x), y: Math.round(at.y) };
+  else delete places[beat];
+  const file = boardPlacesFile(project, id);
+  if (!Object.keys(places).length) return forgetBoardPlaces(project, id);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify({ format: 1, places }, null, 2) + "\n");
+}
+
+export function forgetBoardPlaces(project: string, id: string): void {
+  fs.rmSync(boardPlacesFile(project, id), { force: true });
+}
+
 /** The Storyboard's model of a story file's text; `file` places it in its project, for EDGEwave's record. */
 export function boardModel(text: string, file: string): BoardModel {
   const read = readStory(text);
@@ -316,5 +353,8 @@ export function boardModel(text: string, file: string): BoardModel {
     const badges = !!(card.ending || card.open || card.unreached);
     heights[card.beat] = TitleH + InfoH + (badges ? InfoH : 0) + PortH * list.length + FootH;
   }
-  return { ...base, title: story.title, id: story.id, description: story.description, board: layOut(story, board, outs, heights), beats, beatNames: story.beats.map((b) => ({ name: b.name, objective: b.objective })), voiced: !!record };
+  // Blocks moved by hand stand where they were left; the rest where the layout puts them.
+  const laid = layOut(story, board, outs, heights);
+  for (const [beat, at] of Object.entries(readBoardPlaces(project, story.id))) if (laid.pos[beat]) laid.pos[beat] = at;
+  return { ...base, title: story.title, id: story.id, description: story.description, board: laid, beats, beatNames: story.beats.map((b) => ({ name: b.name, objective: b.objective })), voiced: !!record };
 }

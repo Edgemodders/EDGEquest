@@ -10,7 +10,7 @@ import * as vscode from "vscode";
 import {
   type BoardModel, setPath, addBeat, addOption, addScene, assignVoiceIds, boardModel, convertToBeats, deleteBeat, edgewaveLines, insertItem, moveItem, moveOption, readStory, readVoiceRecord, removeItem, removeOption, setOption, type OptionChange,
   renameObjective, renameOption, sceneLines, setCall, setChoiceGo, setExit, setLine, setLineVoice, setThen, setTodoDone,
-  takeBackTakes, voiceArchiveDir, soundOnProblem, StoryEditError,
+  takeBackTakes, voiceArchiveDir, soundOnProblem, StoryEditError, placeBlock, forgetBoardPlaces,
 } from "./core";
 
 type Path = (string | number)[];
@@ -21,6 +21,9 @@ type Message =
   | { type: "selected"; beat: string }
   | { type: "toTab" }
   | { type: "fromTab" }
+  // A block moved by hand, and Layout, which forgets every place kept.
+  | { type: "place"; beat: string; x: number; y: number }
+  | { type: "layout" }
   | { type: "yaml"; line?: number }
   | { type: "addBeat"; after?: string }
   | { type: "rename"; beat: string }
@@ -180,6 +183,15 @@ export class StoryboardEditor implements vscode.CustomTextEditorProvider {
   private async handle(m: Message, document: vscode.TextDocument, post: () => void): Promise<void> {
     switch (m.type) {
       case "ready": return post();
+      case "place":
+      case "layout": {
+        const id = readStory(document.getText()).story?.id;
+        if (!id) return post();
+        const project = path.dirname(document.uri.fsPath);
+        if (m.type === "place") placeBlock(project, id, m.beat, { x: m.x, y: m.y });
+        else forgetBoardPlaces(project, id);
+        return post();
+      }
       case "yaml": {
         const editor = await vscode.window.showTextDocument(document.uri, { viewColumn: vscode.ViewColumn.Beside, preview: false });
         if (m.line) {

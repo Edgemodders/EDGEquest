@@ -83,12 +83,16 @@ Not tried: wires chosen with a click and Delete, adding a beat from the paper (E
 2. Make the drawer from below the page's layout, closed until a block's settings button or double-click opens it.
 3. Moving blocks: yes, with the places in a project file of EDGEquest's own, so the story file stays the story. Or leave it out for now: everything else works with the automatic layout.
 
-## Questions for the owner
+## Decisions (the owner, 2026-12-26: "Go with your recommendations")
 
-1. Which layout for the beat's page: the drawer from below (recommended), below the board as now, or the drawer from the right?
-2. Moving blocks by hand: keep the places in a project file of EDGEquest's (recommended), in the story file, or no moving (the layout fixed)?
-3. A double-click on a block opens its page, as in EDGEfactory, instead of renaming the beat: all right?
+| Question | Decided |
+|---|---|
+| The beat's page | Below the board, closed until a block's settings button or a double-click opens it, so the board has the whole page until then. The drawer from below and the page below had become the same thing once the splitter had its button (asked for the same day), so the page below stays, with a splitter that can be dragged; the drawers and the layout picker are gone |
+| Blocks moved by hand | Kept in the project, in `.edgequest/<id>.board.json` (`{ "format": 1, "places": { "<beat>": { "x", "y" } } }`), so the story file stays the story. A beat with no place takes the automatic layout's; **Layout** forgets them all |
+| A double-click on a block | Opens its page. Rename stays on the page |
+
+Asked for the same day and built on the branch: the button in the middle of the splitter that hides and shows the beat page (REDcode's viewer splitter, turned on its side), and **To Tab**, which puts the beat page in a tab of its own that follows the Storyboard's beat both ways (REDcode's sector tree). And the Library: a `quest` kind asked of EDGEbuilder ([#20](https://github.com/Edgemodders/EDGEbuilder/issues/20)); no Desk (the owner agreed the Project view is enough).
 
 ## Trying it
 
-Check out `study/storyboard-graph`, `npm install` and `npm run build`, then F5 and open a story file. Switch layouts with **Beat page** at the Storyboard's top right. The changes are in `media/storyboard.js`, `media/storyboard.css` and `src/core/storyboard.ts` (the ports and block heights in the model); `npm run unit` has a check for the ports.
+Check out `study/storyboard-graph`, `npm install` and `npm run build`, then F5 (or **Developer: Restart Extension Host** if it already runs) and open a story file. The page script is read from disk but the extension from its build, so build after every checkout. The changes are in `media/storyboard.js`, `media/storyboard.css` and `src/core/storyboard.ts` (the ports and block heights in the model); `npm run unit` has a check for the ports.

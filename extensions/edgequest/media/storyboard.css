@@ -40,9 +40,8 @@ body.detail-hidden .splitter { cursor: default; height: 24px; }
 body.detail-hidden .splitter::after { top: 0; }
 body.detail-hidden .splitter-toggle { top: 6px; }
 .splitter .intab { position: absolute; left: 1.2em; top: 5px; font-size: .9em; color: var(--vscode-descriptionForeground); }
-/* To Tab, at the beat page's top right, beside a drawer's close. */
+/* To Tab, at the beat page's top right. */
 .detail-tools { position: sticky; top: 0; z-index: 2; float: right; display: flex; gap: .3em; align-items: center; padding-top: .5em; }
-.detail .close { position: static; float: none; margin: 0; }
 /* The beat page in a tab of its own. */
 body[data-mode="page"] .tabhead { display: flex; align-items: center; gap: 1em; }
 body[data-mode="page"] .tabhead .kind { flex: 1; }
@@ -113,17 +112,6 @@ body[data-mode="page"] .tabhead .kind { flex: 1; }
 .out:hover i { box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 40%, transparent); }
 .badge { font-size: .8em; padding: 0 .4em; border-radius: 2px; background: var(--vscode-badge-background); color: var(--vscode-badge-foreground); }
 
-/* The beat page in a drawer: from below, or from the right; the board takes the whole page under it. */
-.study { display: inline-flex; gap: .4em; align-items: center; margin-left: auto; color: var(--vscode-descriptionForeground); }
-body:is([data-details="up"], [data-details="side"]) #app { position: relative; }
-body:is([data-details="up"], [data-details="side"]) .pane { flex: 1 1 auto; }
-body:is([data-details="up"], [data-details="side"]) .splitter { display: none; }
-body:is([data-details="up"], [data-details="side"]) .detail { position: absolute; z-index: 5; background: var(--vscode-sideBar-background, var(--vscode-editorWidget-background)); visibility: hidden; transition: transform .14s ease-out, visibility .14s; }
-body[data-details="up"] .detail { left: 0; right: 0; bottom: 0; height: 50%; border-top: 1px solid var(--vscode-editorWidget-border, var(--vscode-panel-border)); box-shadow: 0 -4px 12px rgb(0 0 0 / 35%); transform: translateY(100%); }
-body[data-details="side"] .detail { right: 0; bottom: 0; top: var(--top, 0); width: min(560px, 55%); border-left: 1px solid var(--vscode-editorWidget-border, var(--vscode-panel-border)); box-shadow: -4px 0 12px rgb(0 0 0 / 35%); transform: translateX(100%); }
-body.drawer-open .detail { transform: none; visibility: visible; }
-@media (prefers-reduced-motion: reduce) { .detail { transition: none !important; } }
-.detail .close { background: transparent; font-size: 14px; }
 .badge.ok { background: #8ac92633; color: inherit; } .badge.fail { background: #c94f6d33; color: inherit; } .badge.todo { background: #c9a22733; color: inherit; }
 
 .beat { margin-top: .4em; }

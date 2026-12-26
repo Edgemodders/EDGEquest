@@ -280,6 +280,17 @@ try {
     check(portsOf("a") === "option:One>b,option:Two>c" && portsOf("b") === "then:then>-" && portsOf("c") === "then:then>-" &&
       JSON.stringify(sentBoard.outs.a[1].option) === '["scenes","s",0,"choice","Two"]' && sentBoard.heights.a === 32 + 22 + 22 + 2 * 24 + 10,
       "the Storyboard's blocks: a port per option, then what follows unless every option leaves, each with its edit's path", `${portsOf("a")} | ${portsOf("b")} | ${portsOf("c")} | ${sentBoard.heights.a}`);
+    // Blocks moved by hand keep their places in the project's .edgequest/<id>.board.json; Layout forgets them.
+    const laidC = core.boardModel(sent, storyFile).board.pos.c;
+    core.placeBlock(proj, "branch", "b", { x: 640.4, y: 96 });
+    core.placeBlock(proj, "branch", "gone", { x: 1, y: 1 });
+    const placed = core.boardModel(sent, storyFile).board.pos;
+    const kept = JSON.parse(fs.readFileSync(core.boardPlacesFile(proj, "branch"), "utf8"));
+    core.forgetBoardPlaces(proj, "branch");
+    const forgot = core.boardModel(sent, storyFile).board.pos;
+    check(placed.b.x === 640 && placed.b.y === 96 && placed.c.x === laidC.x && !placed.gone && kept.format === 1 && kept.places.b.x === 640 &&
+      !fs.existsSync(core.boardPlacesFile(proj, "branch")) && forgot.b.x !== 640,
+      "a block moved by hand keeps its place in the project, a beat that is gone is passed over, Layout forgets them", JSON.stringify({ placed: placed.b, kept }));
     const conv = core.readStory(core.convertToBeats("quest: Old\nid: old\nauthor: me\nsteps:\n  - objective: One   # first\n  - wait: 1\n  - objective: Two\n  - done\n"));
     check(conv.story?.beats.map((b) => `${b.name}:${b.steps.length}`).join() === "01:1,02:1", "Convert to beats turns a steps: list into beats", conv.problems.map((x) => x.message).join("; "));
     const kindProblems = core.readStory("quest: K\nid: k\nauthor: me\nbeats:\n  a: { objective: A, steps: [ { scene: s } ] }\nscenes:\n  s:\n    - choice:\n        One: { lifepath: corpo, pay: 5 }\n        Two: { check: { luck: hard } }\n        Three: { main: maybe, colour: red }\n").problems.map((x) => x.message);

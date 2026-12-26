@@ -10,18 +10,17 @@
   let selected = saved.selected;
   let view = saved.view; // { x, y, z }; unset: fit the story on first draw
   let paneH = saved.paneH;
-  // The graph study (2026-12-26): blocks moved by hand, and where the beat's page shows: below the board as
-  // before, in a drawer that slides up from the bottom, or in one that slides in from the right.
-  let moved = saved.moved || {};
-  let details = saved.details || "below";
-  let drawerOpen = !!saved.drawerOpen;
-  // The beat page below the board hidden by the splitter's button, or in a tab of its own (the owner,
-  // 2026-12-26: as REDcode's viewer splitter and its sector tree's To Tab). This page is that tab when
-  // the body's mode is "page": it draws only the beat page and follows the Storyboard's beat.
-  let detailHidden = !!saved.detailHidden;
+  // A block being moved by hand, until the model comes back with its place (the extension keeps the places in
+  // the project's .edgequest/<id>.board.json, the owner's choice of 2026-12-26).
+  let moved = {};
+  // The beat page below the board: hidden by the splitter's button, or in a tab of its own (the owner,
+  // 2026-12-26: as REDcode's viewer splitter and its sector tree's To Tab). It starts hidden, and a block's
+  // settings button or a double-click opens it. This page is that tab when the body's mode is "page": it
+  // draws only the beat page and follows the Storyboard's beat.
+  let detailHidden = saved.detailHidden ?? true;
   let inTab = false;
   const pageOnly = document.body.dataset.mode === "page";
-  const save = () => vscode.setState({ selected, view, paneH, moved, details, drawerOpen, detailHidden });
+  const save = () => vscode.setState({ selected, view, paneH, detailHidden });
   const Grid = 16, TitleH = 32, InfoH = 22, PortH = 24;
 
   const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -49,6 +48,7 @@
     }
     if (e.data.type !== "model") return;
     model = e.data.model;
+    moved = {}; // the places come back in the model
     // The page is read from disk, the extension from its build: a build older than this page sends no ports.
     if (model.board && !model.board.outs) {
       app.innerHTML = `<p class="problems">This Storyboard page is newer than the extension's build: run <code>npm run build</code>, then restart the extension (Developer: Restart Extension Host, or F5 again).</p>`;
@@ -71,13 +71,12 @@
       if (focus) app.querySelector(`[data-line="${CSS.escape(focus.split("|")[0])}"][data-field="${focus.split("|")[1]}"]`)?.focus();
       return;
     }
-    document.body.dataset.details = details;
-    const hidden = details === "below" && (detailHidden || inTab);
+    const hidden = detailHidden || inTab;
     document.body.classList.toggle("detail-hidden", hidden);
-    document.body.classList.toggle("drawer-open", details !== "below" && drawerOpen && !inTab);
-    const tools = `<div class="detail-tools"><button class="small" data-act="toTab" title="Open the beat page in a tab of its own, which can sit beside or below the Storyboard or go to its own window; the two follow each other's beat. The board then has this whole page">To Tab</button>${details === "below" ? "" : `<button class="icon close" data-act="closeDrawer" title="Close (Esc)">✕</button>`}</div>`;
-    const toggle = details !== "below" ? "" : `<button class="splitter-toggle" data-act="toggleDetail" title="${hidden ? "Show the beat page" : "Hide the beat page"}" aria-expanded="${!hidden}">${hidden ? "˄" : "˅"}</button>`;
-    const tabNote = inTab ? `<span class="intab">The beat page is in its own tab. <a data-act="toTab">Show it</a> · <a data-act="fromTab">Bring it back here</a></span>` : "";
+    const tools = `<div class="detail-tools"><button class="small" data-act="toTab" title="Open the beat page in a tab of its own, which can sit beside or below the Storyboard or go to its own window; the two follow each other's beat. The board then has this whole page">To Tab</button></div>`;
+    const toggle = `<button class="splitter-toggle" data-act="toggleDetail" title="${hidden ? "Show the beat page" : "Hide the beat page"}" aria-expanded="${!hidden}">${hidden ? "˄" : "˅"}</button>`;
+    const tabNote = inTab ? `<span class="intab">The beat page is in its own tab. <a data-act="toTab">Show it</a> · <a data-act="fromTab">Bring it back here</a></span>`
+      : hidden && model.board ? `<span class="intab">Double-click a beat, or press its settings button, to open its page.</span>` : "";
     app.innerHTML = header() + boardPane() +
       `<div class="splitter" title="${hidden ? "" : "Drag to resize the board. Double-click to fit it to the story."}">${toggle}${tabNote}</div>` +
       (inTab || hidden ? "" : `<div class="detail">${tools}${notices()}${beatPage()}${checklist()}</div>`);
@@ -95,8 +94,7 @@
       <div class="kind">Storyboard</div>
       <h1>${esc(model.title)}</h1>
       <div class="muted">${model.id ? `<code>${esc(model.id)}</code>` : ""}${model.description ? ` · ${esc(model.description)}` : ""}</div>
-      <div class="actions"><button class="primary main" data-act="addBeat">+ Beat</button><button data-act="make" title="Make the quest's game files from this story (saving makes them too)">Make</button><button data-act="made" title="The game files made from this story, in plain words">Made files</button><button data-act="refresh" title="Lay the board out afresh and fit it in view, reading the story and its voice takes again">Layout</button><button data-yaml="0">Open YAML</button>
-        <label class="study" title="The graph study: where a beat's page shows">Beat page <select data-details>${[["below", "below the board"], ["up", "drawer from below"], ["side", "drawer from the right"]].map(([v, w]) => `<option value="${v}"${v === details ? " selected" : ""}>${w}</option>`).join("")}</select></label></div>
+      <div class="actions"><button class="primary main" data-act="addBeat">+ Beat</button><button data-act="make" title="Make the quest's game files from this story (saving makes them too)">Make</button><button data-act="made" title="The game files made from this story, in plain words">Made files</button><button data-act="refresh" title="Lay the board out afresh and fit it in view, reading the story and its voice takes again">Layout</button><button data-yaml="0">Open YAML</button></div>
     </header>`;
   }
 
@@ -123,8 +121,8 @@
   function sizePane() {
     const pane = app.querySelector(".pane");
     if (!pane) return;
-    // A drawer, or the beat page hidden or in its tab: the board takes the whole page.
-    if (details !== "below" || detailHidden || inTab) { pane.style.height = ""; return; }
+    // The beat page hidden or in its tab: the board takes the whole page.
+    if (detailHidden || inTab) { pane.style.height = ""; return; }
     if (paneH === undefined) paneH = clampH(Math.min(model.board?.height ?? 160, window.innerHeight * 0.5));
     pane.style.height = `${clampH(paneH)}px`;
   }
@@ -136,11 +134,10 @@
     return { left, top, w: Math.max(...boxes.map((p) => p.x + b.cardW)) + 32 - left, h: Math.max(...boxes.map((p) => p.y + p.h)) + 32 - top };
   }
 
-  /** The part of the board an open drawer leaves in view. */
+  /** The board's part of the page. */
   function visible() {
-    const vp = viewport(), d = app.querySelector(".detail");
-    if (details === "below" || !drawerOpen || !d) return { w: vp.clientWidth, h: vp.clientHeight };
-    return details === "up" ? { w: vp.clientWidth, h: Math.max(80, vp.clientHeight - d.offsetHeight) } : { w: Math.max(80, vp.clientWidth - d.offsetWidth), h: vp.clientHeight };
+    const vp = viewport();
+    return { w: vp.clientWidth, h: vp.clientHeight };
   }
 
   function fitView() {
@@ -262,6 +259,8 @@
           else post({ type: "then", beat: drag.beat, then: to || "none" });
         }
       }
+      // The extension keeps the place in the project; the model comes back with it.
+      if (drag.kind === "block" && moved[drag.beat]) post({ type: "place", beat: drag.beat, ...moved[drag.beat] });
       save();
     }
     drag = undefined;
@@ -490,7 +489,6 @@
     const act = t.dataset.act;
     if (!act && t.classList.contains("card")) return select(t.dataset.beat);
     if (act === "details") return openDetails(t.dataset.beat);
-    if (act === "closeDrawer") { drawerOpen = false; save(); return render(); }
     if (act === "toggleDetail") { detailHidden = !detailHidden; save(); return render(); }
     if (act === "toTab") return post({ type: "toTab" });
     if (act === "fromTab") { detailHidden = false; save(); return post({ type: "fromTab" }); }
@@ -500,7 +498,7 @@
     else if (act === "convert") post({ type: "convert" });
     else if (act === "make") post({ type: "make" });
     else if (act === "made") post({ type: "made" });
-    else if (act === "refresh") { view = undefined; moved = {}; save(); post({ type: "ready" }); }
+    else if (act === "refresh") { view = undefined; moved = {}; save(); post({ type: "layout" }); } // forgets the places kept
     else if (act === "play") play(t);
     else if (act === "generate") post({ type: "generate", scene: t.dataset.scene, line: t.dataset.line ? JSON.parse(t.dataset.line) : undefined });
     else if (act === "insert") post({ type: "insert", list: JSON.parse(t.dataset.list), index: Number(t.dataset.index), what: t.dataset.what, speaker: t.dataset.speaker });
@@ -531,14 +529,12 @@
   });
   function openDetails(beat) {
     if (inTab) post({ type: "toTab" }); // shows the tab, which follows the beat chosen below
-    else if (details === "below") detailHidden = false;
-    else drawerOpen = true;
+    else detailHidden = false;
     select(beat);
     showCard(beat);
   }
   app.addEventListener("change", (e) => {
     const t = e.target;
-    if (t.dataset.details !== undefined) { details = t.value; view = undefined; save(); return render(); }
     if (t.dataset.exit !== undefined) post({ type: "exit", scene: t.dataset.scene, exit: t.dataset.exit, beat: t.value });
     else if (t.dataset.option) post({ type: "go", option: JSON.parse(t.dataset.option), beat: t.value });
     else if (t.dataset.mainOf) post({ type: "optionKind", option: JSON.parse(t.dataset.mainOf), change: { main: t.value === "" ? null : t.value === "yes" } });
@@ -567,7 +563,6 @@
   });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && e.target.matches?.("input[type=text]")) e.target.blur();
-    if (e.key === "Escape" && drawerOpen && details !== "below") { drawerOpen = false; save(); render(); }
   });
 
   /** Shows a beat's page below the board; from a link on a page, its card is brought into view too. */
