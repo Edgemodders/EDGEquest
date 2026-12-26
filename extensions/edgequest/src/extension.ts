@@ -120,7 +120,8 @@ async function bridgeNow(): Promise<BridgeClient> {
 /** Lists the game's quest files in the view, then checks the index and builds it in the background when needed. */
 function refresh(rebuild = false): Promise<void> {
   if (loading) return loading;
-  loading = (async () => {
+  // The view's moving line while it reads, as REDcode's Game Assets has (the owner, 2026-12-26).
+  loading = Promise.resolve(vscode.window.withProgress({ location: { viewId: "edgequest.gameQuests" } }, async () => {
     index = loadIndex(cacheDir);
     tree.setIndex(index);
     const game = await findGame(true);
@@ -143,14 +144,16 @@ function refresh(rebuild = false): Promise<void> {
       return setState("error");
     }
     if (rebuild || !index || !(await isIndexCurrent(index, bridge))) void buildIndexNow(bridge, rebuild ? "Rebuilding" : index ? "The game changed: rebuilding" : "Building");
-  })().finally(() => (loading = undefined));
+  })).finally(() => (loading = undefined));
   return loading;
 }
 
 function buildIndexNow(bridge: BridgeClient, verb: string): Promise<void> {
   if (indexing) return indexing;
   log(`${verb} the quest index`);
-  indexing = Promise.resolve(
+  // The words in the status bar, and the moving line on Game Quests while the index is built.
+  const onView = <T>(work: () => Thenable<T>) => vscode.window.withProgress({ location: { viewId: "edgequest.gameQuests" } }, work);
+  indexing = Promise.resolve(onView(() =>
     vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: "EDGEquest: quest index" }, async (p) => {
       let last = 0;
       try {
@@ -166,7 +169,7 @@ function buildIndexNow(bridge: BridgeClient, verb: string): Promise<void> {
       } catch (e) {
         log(`The quest index could not be built: ${e instanceof Error ? e.message : String(e)}`);
       }
-    }),
+    })),
   ).finally(() => (indexing = undefined));
   return indexing;
 }
