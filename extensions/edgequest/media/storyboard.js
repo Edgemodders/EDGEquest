@@ -10,7 +10,13 @@
   let selected = saved.selected;
   let view = saved.view; // { x, y, z }; unset: fit the story on first draw
   let paneH = saved.paneH;
-  const save = () => vscode.setState({ selected, view, paneH });
+  // The graph study (2026-12-26): blocks moved by hand, and where the beat's page shows: below the board as
+  // before, in a drawer that slides up from the bottom, or in one that slides in from the right.
+  let moved = saved.moved || {};
+  let details = saved.details || "below";
+  let drawerOpen = !!saved.drawerOpen;
+  const save = () => vscode.setState({ selected, view, paneH, moved, details, drawerOpen });
+  const Grid = 16, TitleH = 32, InfoH = 22, PortH = 24;
 
   const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const post = (m) => vscode.postMessage(m);
@@ -30,10 +36,14 @@
   function render() {
     const keepY = app.querySelector(".detail")?.scrollTop ?? 0;
     const focus = document.activeElement?.dataset?.field ? `${document.activeElement.dataset.line}|${document.activeElement.dataset.field}` : "";
+    document.body.dataset.details = details;
+    document.body.classList.toggle("drawer-open", details !== "below" && drawerOpen);
+    const close = details === "below" ? "" : `<button class="icon close" data-act="closeDrawer" title="Close (Esc)">✕</button>`;
     app.innerHTML = header() + boardPane() +
       `<div class="splitter" title="Drag to resize the board. Double-click to fit it to the story."></div>` +
-      `<div class="detail">${notices()}${beatPage()}${checklist()}</div>`;
+      `<div class="detail">${close}${notices()}${beatPage()}${checklist()}</div>`;
     app.querySelector(".detail").scrollTop = keepY;
+    app.style.setProperty("--top", `${app.querySelector("header").offsetHeight}px`);
     sizePane();
     applyView();
     keepFlash();
@@ -45,7 +55,8 @@
       <div class="kind">Storyboard</div>
       <h1>${esc(model.title)}</h1>
       <div class="muted">${model.id ? `<code>${esc(model.id)}</code>` : ""}${model.description ? ` · ${esc(model.description)}` : ""}</div>
-      <div class="actions"><button class="primary main" data-act="addBeat">+ Beat</button><button data-act="make" title="Make the quest's game files from this story (saving makes them too)">Make</button><button data-act="made" title="The game files made from this story, in plain words">Made files</button><button data-act="refresh" title="Lay the board out afresh and fit it in view, reading the story and its voice takes again">Layout</button><button data-yaml="0">Open YAML</button></div>
+      <div class="actions"><button class="primary main" data-act="addBeat">+ Beat</button><button data-act="make" title="Make the quest's game files from this story (saving makes them too)">Make</button><button data-act="made" title="The game files made from this story, in plain words">Made files</button><button data-act="refresh" title="Lay the board out afresh and fit it in view, reading the story and its voice takes again">Layout</button><button data-yaml="0">Open YAML</button>
+        <label class="study" title="The graph study: where a beat's page shows">Beat page <select data-details>${[["below", "below the board"], ["up", "drawer from below"], ["side", "drawer from the right"]].map(([v, w]) => `<option value="${v}"${v === details ? " selected" : ""}>${w}</option>`).join("")}</select></label></div>
     </header>`;
   }
 
@@ -72,14 +83,29 @@
   function sizePane() {
     const pane = app.querySelector(".pane");
     if (!pane) return;
+    if (details !== "below") { pane.style.height = ""; return; } // a drawer: the board takes the whole page
     if (paneH === undefined) paneH = clampH(Math.min(model.board?.height ?? 160, window.innerHeight * 0.5));
     pane.style.height = `${clampH(paneH)}px`;
   }
 
+  /** Every block's box, moved ones where they were left. */
+  function bounds() {
+    const b = model.board, boxes = b.cards.map((c) => ({ ...posOf(c.beat), h: b.heights[c.beat] }));
+    const left = Math.min(...boxes.map((p) => p.x)) - 32, top = Math.min(...boxes.map((p) => p.y)) - 40;
+    return { left, top, w: Math.max(...boxes.map((p) => p.x + b.cardW)) + 32 - left, h: Math.max(...boxes.map((p) => p.y + p.h)) + 32 - top };
+  }
+
+  /** The part of the board an open drawer leaves in view. */
+  function visible() {
+    const vp = viewport(), d = app.querySelector(".detail");
+    if (details === "below" || !drawerOpen || !d) return { w: vp.clientWidth, h: vp.clientHeight };
+    return details === "up" ? { w: vp.clientWidth, h: Math.max(80, vp.clientHeight - d.offsetHeight) } : { w: Math.max(80, vp.clientWidth - d.offsetWidth), h: vp.clientHeight };
+  }
+
   function fitView() {
-    const vp = viewport(), b = model.board;
-    const z = clamp(Math.min(1, vp.clientWidth / b.width, vp.clientHeight / b.height), ZoomMin, ZoomMax);
-    return { z, x: Math.max(0, (vp.clientWidth - b.width * z) / 2), y: Math.max(0, (vp.clientHeight - b.height * z) / 2) };
+    const r = bounds(), { w, h } = visible();
+    const z = clamp(Math.min(1, (w - 24) / r.w, (h - 24) / r.h), ZoomMin, ZoomMax);
+    return { z, x: (w - r.w * z) / 2 - r.left * z, y: Math.max(0, (h - r.h * z) / 2) - r.top * z };
   }
 
   function applyView() {
@@ -87,6 +113,12 @@
     if (!board) return;
     if (!view) view = fitView();
     board.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.z})`;
+    // The graph paper moves and scales with the board, as EDGEfactory's does; small squares go when far out.
+    const vp = viewport();
+    vp.style.setProperty("--x", `${view.x}px`);
+    vp.style.setProperty("--y", `${view.y}px`);
+    vp.style.setProperty("--grid", `${Grid * view.z}px`);
+    vp.classList.toggle("far", view.z < 0.5);
   }
 
   /** Zooms by a factor, keeping the board's point under (mx, my) where it is. */
@@ -99,12 +131,12 @@
 
   /** Brings a card into view when it is outside it. */
   function showCard(name) {
-    const p = model.board?.pos[name], vp = viewport();
+    const p = model.board?.pos[name] && posOf(name), vp = viewport();
     if (!p || !vp || !view) return;
-    const { cardW: W, cardH: H } = model.board;
-    const left = view.x + p.x * view.z, top = view.y + p.y * view.z;
-    if (left >= 0 && top >= 0 && left + W * view.z <= vp.clientWidth && top + H * view.z <= vp.clientHeight) return;
-    view = { ...view, x: vp.clientWidth / 2 - (p.x + W / 2) * view.z, y: vp.clientHeight / 2 - (p.y + H / 2) * view.z };
+    const W = model.board.cardW, H = model.board.heights[name];
+    const left = view.x + p.x * view.z, top = view.y + p.y * view.z, area = visible();
+    if (left >= 0 && top >= 0 && left + W * view.z <= area.w && top + H * view.z <= area.h) return;
+    view = { ...view, x: area.w / 2 - (p.x + W / 2) * view.z, y: area.h / 2 - (p.y + H / 2) * view.z };
     applyView();
     save();
   }
@@ -117,9 +149,11 @@
     zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top);
   }, { passive: false });
 
-  // Left-drag pans the board. A press that does not move is still a click, so a card is still chosen by
-  // clicking it and renamed by double-clicking it.
+  // Left-drag on the paper pans the board; on a block's title bar it moves the block (snapped to the grid);
+  // from a port on a block's right edge it draws a wire, dropped on another block to send that way out there,
+  // or on the paper to take the wire out. A press that does not move is still a click.
   let drag, split, swallowClick = false;
+  const toBoard = (e) => { const r = viewport().getBoundingClientRect(); return { x: (e.clientX - r.left - view.x) / view.z, y: (e.clientY - r.top - view.y) / view.z }; };
   app.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
     if (e.target.closest(".splitter")) {
@@ -130,7 +164,16 @@
       return;
     }
     const vp = e.target.closest(".viewport");
-    if (vp && model.board) drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false, vp, id: e.pointerId };
+    if (!vp || !model.board) return;
+    const port = e.target.closest(".out"), bar = e.target.closest(".card > header");
+    if (port) {
+      const beat = port.closest(".card").dataset.beat, out = model.board.outs[beat][Number(port.dataset.out)];
+      drag = { kind: "wire", beat, out, index: Number(port.dataset.out), x: e.clientX, y: e.clientY, moved: false, vp, id: e.pointerId };
+      e.preventDefault();
+    } else if (bar && !e.target.closest("button")) {
+      const beat = bar.parentElement.dataset.beat, p = posOf(beat);
+      drag = { kind: "block", beat, x: e.clientX, y: e.clientY, px: p.x, py: p.y, moved: false, vp, id: e.pointerId };
+    } else drag = { kind: "pan", x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false, vp, id: e.pointerId };
   });
   app.addEventListener("pointermove", (e) => {
     if (split) {
@@ -141,13 +184,44 @@
     if (!drag) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (!drag.moved && Math.hypot(dx, dy) < 4) return;
-    if (!drag.moved) { drag.moved = true; drag.vp.setPointerCapture(drag.id); drag.vp.classList.add("panning"); }
-    view = { ...view, x: drag.vx + dx, y: drag.vy + dy };
-    applyView();
+    if (!drag.moved) { drag.moved = true; drag.vp.setPointerCapture(drag.id); drag.vp.classList.add(drag.kind === "pan" ? "panning" : drag.kind === "wire" ? "wiring" : "moving"); }
+    if (drag.kind === "pan") {
+      view = { ...view, x: drag.vx + dx, y: drag.vy + dy };
+      applyView();
+    } else if (drag.kind === "block") {
+      moved[drag.beat] = { x: snapTo(drag.px + dx / view.z), y: snapTo(drag.py + dy / view.z) };
+      const el = app.querySelector(`.card[data-beat="${CSS.escape(drag.beat)}"]`);
+      el.style.left = `${moved[drag.beat].x}px`;
+      el.style.top = `${moved[drag.beat].y}px`;
+      app.querySelector(".board svg.wires").innerHTML = wires();
+    } else {
+      // The wire follows the pointer; the block under it lights when it can take it.
+      const a = portPoint(drag.beat, drag.index), b = toBoard(e);
+      app.querySelector(".board path.loose").setAttribute("d", wirePath(a, b));
+      const over = document.elementFromPoint(e.clientX, e.clientY)?.closest(".card");
+      app.querySelectorAll(".card.fit").forEach((c) => c !== over && c.classList.remove("fit"));
+      if (over && over.dataset.beat !== drag.beat) over.classList.add("fit");
+    }
   });
-  const endDrag = () => {
+  const endDrag = (e) => {
     if (split) { split.el.classList.remove("dragging"); split = undefined; save(); }
-    if (drag?.moved) { drag.vp.classList.remove("panning"); swallowClick = true; save(); }
+    if (drag?.moved) {
+      drag.vp.classList.remove("panning", "wiring", "moving");
+      swallowClick = true;
+      if (drag.kind === "wire") {
+        const over = e && document.elementFromPoint(e.clientX, e.clientY)?.closest(".card");
+        const to = over && over.dataset.beat !== drag.beat ? over.dataset.beat : "";
+        app.querySelector(".board path.loose").setAttribute("d", "");
+        app.querySelectorAll(".card.fit").forEach((c) => c.classList.remove("fit"));
+        // The same edits the beat page's pickers make; nothing changes when the wire is dropped where it was.
+        if (to !== (drag.out.to ?? "") && (to || drag.out.to)) {
+          if (drag.out.kind === "option") post({ type: "go", option: drag.out.option, beat: to });
+          else if (drag.out.kind === "exit") post({ type: "exit", scene: drag.out.scene, exit: drag.out.exit, beat: to });
+          else post({ type: "then", beat: drag.beat, then: to || "none" });
+        }
+      }
+      save();
+    }
     drag = undefined;
   };
   app.addEventListener("pointerup", endDrag);
@@ -160,55 +234,59 @@
   });
   window.addEventListener("resize", () => model && sizePane());
 
+  // ---- the board: blocks on graph paper, wired port to block (the graph study, after EDGEfactory's canvas) --
+
+  const snapTo = (v) => Math.round(v / Grid) * Grid;
+  const posOf = (beat) => moved[beat] ?? model.board.pos[beat];
+  const cardOf = (beat) => model.board.cards.find((c) => c.beat === beat);
+  const hasBadges = (c) => !!(c.ending || c.open || c.unreached);
+  /** A way out's port, on the block's right edge; a block takes wires in at its title bar's left. */
+  function portPoint(beat, i) {
+    const p = posOf(beat);
+    return { x: p.x + model.board.cardW, y: p.y + TitleH + InfoH + (hasBadges(cardOf(beat)) ? InfoH : 0) + PortH * i + PortH / 2 };
+  }
+  const inPoint = (beat) => { const p = posOf(beat); return { x: p.x, y: p.y + TitleH / 2 }; };
+  /** EDGEfactory's wire: it leaves to the right and arrives from the left; one that goes back swings wider. */
+  function wirePath(a, b) {
+    const along = b.x - a.x;
+    const pull = along < 0 ? Math.min(280, 90 - along / 4) : Math.max(40, Math.min(160, along / 2 + Math.abs(b.y - a.y) / 8));
+    return `M${a.x},${a.y} C${a.x + pull},${a.y} ${b.x - pull},${b.y} ${b.x},${b.y}`;
+  }
+  function wires() {
+    const b = model.board;
+    return b.cards.flatMap((c) => b.outs[c.beat].map((o, i) => {
+      if (!o.to || !b.pos[o.to]) return "";
+      return `<path class="wire ${o.kind}${o.main ? " main" : ""}" d="${wirePath(portPoint(c.beat, i), inPoint(o.to))}"/>`;
+    })).join("");
+  }
+  const gear = `<svg viewBox="0 0 16 16" width="14" height="14"><path d="M2 4h7M13 4h1M2 12h1M7 12h7" stroke="currentColor" stroke-width="1.4" fill="none"/><circle cx="11" cy="4" r="1.8" stroke="currentColor" stroke-width="1.4" fill="none"/><circle cx="5" cy="12" r="1.8" stroke="currentColor" stroke-width="1.4" fill="none"/></svg>`;
+
   function board() {
     const b = model.board;
     if (!b) return "";
-    const { cardW: W, cardH: H } = b;
-    const paths = [], labels = [];
-    const pairCount = {};
-    for (const a of b.arrows) {
-      const s = b.pos[a.from], t = b.pos[a.to];
-      if (!s || !t) continue;
-      const key = `${a.from}>${a.to}`;
-      const k = (pairCount[key] = (pairCount[key] ?? -1) + 1);
-      const cls = a.choice ? "arrow choice" : "arrow";
-      let d, lx, ly;
-      if (t.x > s.x) {
-        const x1 = s.x + W, y1 = s.y + H / 2, x2 = t.x - 2, y2 = t.y + H / 2;
-        const bend = Math.max(30, (x2 - x1) / 2);
-        d = `M${x1},${y1} C${x1 + bend},${y1} ${x2 - bend},${y2} ${x2},${y2}`;
-        // The label sits where the arrow comes in, so labels into different cards never meet.
-        lx = x2 - 8; ly = y2 - 8 - k * 14;
-      } else {
-        // Back, or within a column: around underneath.
-        const x1 = s.x + W / 2, y1 = s.y + H, x2 = t.x + W / 2 + 12, y2 = t.y + H + 2;
-        const drop = 40 + k * 12;
-        d = `M${x1},${y1} C${x1},${y1 + drop} ${x2},${y2 + drop} ${x2},${y2}`;
-        lx = (x1 + x2) / 2; ly = Math.max(y1, y2) + drop * 0.75;
-      }
-      paths.push(`<path class="${cls}" d="${d}" marker-end="url(#${a.choice ? "head-choice" : "head"})"/>`);
-      if (a.choice) labels.push(`<text class="arrow-label" x="${lx}" y="${ly}" text-anchor="${t.x > s.x ? "end" : "middle"}">${esc(a.choice)}</text>`);
-    }
+    const W = b.cardW;
     const first = model.beatNames[0]?.name;
-    const start = first && b.pos[first] ? `<text class="start-label" x="${b.pos[first].x}" y="${b.pos[first].y - 8}">Start</text>` : "";
+    const start = first && b.pos[first] ? `<div class="start-label" style="left:${posOf(first).x}px;top:${posOf(first).y - 22}px">Start</div>` : "";
     const cards = b.cards.map((c) => {
-      const p = b.pos[c.beat];
+      const p = posOf(c.beat), outs = b.outs[c.beat];
       const cls = ["card", c.beat === selected ? "selected" : "", c.ending ? (c.ending === "failed" ? "ending failed" : "ending") : "", c.unreached ? "unreached" : ""].join(" ");
-      const meta = [
-        c.scenes.length ? `<span>${plural(c.scenes.length, "scene")}</span>` : "",
-        c.lines ? `<span>${plural(c.lines, "line")}</span>` : "",
+      const info = [`<code>${esc(c.beat)}</code>`, c.scenes.length ? plural(c.scenes.length, "scene") : "", c.lines ? plural(c.lines, "line") : ""].filter(Boolean).join(" · ");
+      const badges = [
         c.ending ? `<span class="badge ${c.ending === "failed" ? "fail" : "ok"}">${c.ending === "failed" ? "✗ quest fails" : "✓ quest succeeds"}</span>` : "",
         c.open ? `<span class="badge todo">${c.open} to do</span>` : "",
         c.unreached ? `<span class="badge">nothing leads here</span>` : "",
       ].filter(Boolean).join("");
-      return `<div class="${cls}" data-beat="${esc(c.beat)}" title="${esc(c.steps.join(", "))}" style="left:${p.x}px;top:${p.y}px;width:${W}px;height:${H}px">
-        <div class="name">${esc(c.beat)}</div><div class="title">${esc(c.objective)}</div><div class="meta">${meta}</div></div>`;
+      const ports = outs.map((o, i) => {
+        const where = o.to ? `goes to ${cardOf(o.to)?.objective ?? o.to}` : o.kind === "then" ? "the quest stays open here" : "the scene goes on";
+        const tip = `${o.kind === "then" ? "Then" : o.kind === "exit" ? "Exit" : "Option"} "${o.label}": ${where}. Drag to another beat to send it there${o.to ? ", or onto the paper to take the wire out" : ""}.`;
+        return `<div class="out ${o.kind}${o.to ? " wired" : ""}${o.main ? " main" : ""}" data-out="${i}" title="${esc(tip)}"><span>${esc(o.label)}</span><i></i></div>`;
+      }).join("");
+      return `<div class="${cls}" data-beat="${esc(c.beat)}" style="left:${p.x}px;top:${p.y}px;width:${W}px;height:${b.heights[c.beat]}px">
+        <i class="in" title="Wires come in here"></i><header title="${esc(c.steps.join(", "))}"><span class="title">${esc(c.objective)}</span><button class="icon gear" data-act="details" data-beat="${esc(c.beat)}" title="Open this beat's page">${gear}</button></header>
+        <div class="info">${info}</div>${badges ? `<div class="info badges">${badges}</div>` : ""}<div class="outs">${ports}</div></div>`;
     }).join("");
     return `<div class="board" style="width:${b.width}px;height:${b.height}px">
-      <svg width="${b.width}" height="${b.height}"><defs>
-        <marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrow-head" d="M0,0 L10,5 L0,10 z"/></marker>
-        <marker id="head-choice" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrow-head choice" d="M0,0 L10,5 L0,10 z"/></marker>
-      </defs>${paths.join("")}${labels.join("")}${start}</svg>${cards}</div>`;
+      <svg class="wires" width="1" height="1">${wires()}</svg>${start}${cards}<svg class="live" width="1" height="1"><path class="wire loose" d=""/></svg></div>`;
   }
 
   function beatPage() {
@@ -369,13 +447,15 @@
     if (t.dataset.select) return select(t.dataset.select, true);
     const act = t.dataset.act;
     if (!act && t.classList.contains("card")) return select(t.dataset.beat);
+    if (act === "details") return openDetails(t.dataset.beat);
+    if (act === "closeDrawer") { drawerOpen = false; save(); return render(); }
     if (act === "addBeat") post({ type: "addBeat", after: t.dataset.after });
     else if (act === "rename") post({ type: "rename", beat: t.dataset.beat });
     else if (act === "delete") post({ type: "delete", beat: t.dataset.beat });
     else if (act === "convert") post({ type: "convert" });
     else if (act === "make") post({ type: "make" });
     else if (act === "made") post({ type: "made" });
-    else if (act === "refresh") { view = undefined; save(); post({ type: "ready" }); }
+    else if (act === "refresh") { view = undefined; moved = {}; save(); post({ type: "ready" }); }
     else if (act === "play") play(t);
     else if (act === "generate") post({ type: "generate", scene: t.dataset.scene, line: t.dataset.line ? JSON.parse(t.dataset.line) : undefined });
     else if (act === "insert") post({ type: "insert", list: JSON.parse(t.dataset.list), index: Number(t.dataset.index), what: t.dataset.what, speaker: t.dataset.speaker });
@@ -399,12 +479,19 @@
       else post({ type: "moveStep", beat, from: index, to: index + (act === "step-up" ? -1 : 1) });
     }
   });
+  // A double-click on a block opens its page, as on EDGEfactory's canvas (it renamed the beat before the study).
   app.addEventListener("dblclick", (e) => {
     const card = e.target.closest(".card");
-    if (card) post({ type: "rename", beat: card.dataset.beat });
+    if (card && !e.target.closest(".out")) openDetails(card.dataset.beat);
   });
+  function openDetails(beat) {
+    drawerOpen = details !== "below";
+    select(beat);
+    showCard(beat);
+  }
   app.addEventListener("change", (e) => {
     const t = e.target;
+    if (t.dataset.details !== undefined) { details = t.value; view = undefined; save(); return render(); }
     if (t.dataset.exit !== undefined) post({ type: "exit", scene: t.dataset.scene, exit: t.dataset.exit, beat: t.value });
     else if (t.dataset.option) post({ type: "go", option: JSON.parse(t.dataset.option), beat: t.value });
     else if (t.dataset.mainOf) post({ type: "optionKind", option: JSON.parse(t.dataset.mainOf), change: { main: t.value === "" ? null : t.value === "yes" } });
@@ -431,8 +518,9 @@
       post({ type: "voice", line: JSON.parse(line), direction: field("direction"), say: field("say") });
     }
   });
-  app.addEventListener("keydown", (e) => {
+  document.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && e.target.matches?.("input[type=text]")) e.target.blur();
+    if (e.key === "Escape" && drawerOpen && details !== "below") { drawerOpen = false; save(); render(); }
   });
 
   /** Shows a beat's page below the board; from a link on a page, its card is brought into view too. */

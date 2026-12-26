@@ -273,6 +273,13 @@ try {
       arrowsOf(thenFollow) === "a>b:One,a>b,b>c" && !/next:|done/.test(thenFollow.split("scenes:")[0].split("b:")[1]) && bp.b.y < bp.c.y && bp.a.y === (bp.b.y + bp.c.y) / 2 && bp.b.x === bp.c.x,
       "a beat added at the end is not followed onto; Then sets another beat, an ending or the next in the list; a choice's beats sit together beside it",
       `${arrowsOf(withC)} | ${arrowsOf(thenC)} | ${arrowsOf(thenFollow)} | a ${bp.a.y}, b ${bp.b.y}, c ${bp.c.y}`);
+    // The graph study (2026-12-26): a block's ports are its ways out, each with what the beat page's pickers edit.
+    const sentBoard = core.boardModel(sent, storyFile).board;
+    const portsOf = (b) => sentBoard.outs[b].map((o) => `${o.kind}:${o.label}>${o.to ?? "-"}`).join();
+    // b got next: none when c was added, so its port is not wired; a has a "to do" badge row under its words.
+    check(portsOf("a") === "option:One>b,option:Two>c" && portsOf("b") === "then:then>-" && portsOf("c") === "then:then>-" &&
+      JSON.stringify(sentBoard.outs.a[1].option) === '["scenes","s",0,"choice","Two"]' && sentBoard.heights.a === 32 + 22 + 22 + 2 * 24 + 10,
+      "the Storyboard's blocks: a port per option, then what follows unless every option leaves, each with its edit's path", `${portsOf("a")} | ${portsOf("b")} | ${portsOf("c")} | ${sentBoard.heights.a}`);
     const conv = core.readStory(core.convertToBeats("quest: Old\nid: old\nauthor: me\nsteps:\n  - objective: One   # first\n  - wait: 1\n  - objective: Two\n  - done\n"));
     check(conv.story?.beats.map((b) => `${b.name}:${b.steps.length}`).join() === "01:1,02:1", "Convert to beats turns a steps: list into beats", conv.problems.map((x) => x.message).join("; "));
     const kindProblems = core.readStory("quest: K\nid: k\nauthor: me\nbeats:\n  a: { objective: A, steps: [ { scene: s } ] }\nscenes:\n  s:\n    - choice:\n        One: { lifepath: corpo, pay: 5 }\n        Two: { check: { luck: hard } }\n        Three: { main: maybe, colour: red }\n").problems.map((x) => x.message);
