@@ -16,7 +16,9 @@ import { fileURLToPath } from "node:url";
 
 const ext = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const core = createRequire(import.meta.url)(path.join(ext, "dist", "core.js"));
-const T = path.join(os.tmpdir(), "eqstoryboard");
+const HOME = path.join(os.tmpdir(), "eqstoryboard");
+// A folder of its own for each run: a VS Code just closed can hold the last run's files for some seconds.
+const T = path.join(HOME, `run-${Date.now()}`);
 const cached = path.join(os.tmpdir(), "ewsmoke", "vsc");
 const cachedCode = fs.existsSync(cached) ? fs.readdirSync(cached).sort().reverse().map((d) => path.join(cached, d, "Code.exe")).find((f) => fs.existsSync(f)) : undefined;
 const CODE = process.env.EQ_CODE ?? cachedCode ?? path.join(process.env.LOCALAPPDATA ?? "", "Programs", "Microsoft VS Code", "Code.exe");
@@ -27,15 +29,20 @@ if (!fs.existsSync(CODE)) throw new Error(`No VS Code at ${CODE}: set EQ_CODE`);
 // A VS Code already on the port (one left open by an earlier run) would answer in place of ours.
 if (await fetch(`http://127.0.0.1:${PORT}/json`).then(() => true, () => false)) throw new Error(`Something already answers on port ${PORT}: close the VS Code an earlier run left open`);
 
-// Only its own folder, which carries its mark.
-if (fs.existsSync(T) && !fs.existsSync(path.join(T, ".eqstoryboard"))) throw new Error(`${T} is not this script's folder`);
-fs.rmSync(T, { recursive: true, force: true });
+// Only its own folder, which carries its mark; the mark is never removed. Earlier runs' folders go when they can
+// (one still held by a closing VS Code is left for the next run).
+if (fs.existsSync(HOME) && !fs.existsSync(path.join(HOME, ".eqstoryboard"))) throw new Error(`${HOME} is not this script's folder`);
+fs.mkdirSync(HOME, { recursive: true });
+fs.writeFileSync(path.join(HOME, ".eqstoryboard"), "");
+for (const e of fs.readdirSync(HOME)) if (/^run-\d+$/.test(e)) try { fs.rmSync(path.join(HOME, e), { recursive: true, force: true }); } catch { /* still held */ }
 fs.mkdirSync(path.join(T, "ud", "User"), { recursive: true });
 fs.mkdirSync(path.join(T, "proj"), { recursive: true });
-fs.writeFileSync(path.join(T, ".eqstoryboard"), "");
 const story = path.join(T, "proj", "eq_tabtest.quest.yaml");
 fs.writeFileSync(story, core.storyTemplate({ title: "Tab Test", id: "eq_tabtest", author: "me" }));
-fs.writeFileSync(path.join(T, "ud", "User", "settings.json"), JSON.stringify({ "security.workspace.trust.enabled": false, "edgequest.makeOnSave": false, "workbench.startupEditor": "none" }));
+const story2 = path.join(T, "proj", "eq_second.quest.yaml");
+fs.writeFileSync(story2, core.storyTemplate({ title: "Second Test", id: "eq_second", author: "me" }));
+// The Storyboard named for story files, so VS Code waits for EDGEquest rather than showing the text when it is slow to start.
+fs.writeFileSync(path.join(T, "ud", "User", "settings.json"), JSON.stringify({ "security.workspace.trust.enabled": false, "edgequest.makeOnSave": false, "workbench.startupEditor": "none", "workbench.editorAssociations": { "*.quest.yaml": "edgequest.storyboard" } }));
 log("code", CODE);
 const dirs = ["--user-data-dir", path.join(T, "ud"), "--extensions-dir", path.join(T, "ex")];
 const code = spawn(CODE, ["--new-window", ...dirs, "--disable-extensions", "--extensionDevelopmentPath", ext, `--remote-debugging-port=${PORT}`, "--skip-welcome", "--skip-release-notes", "--disable-workspace-trust", path.join(T, "proj")], { stdio: "ignore" });
@@ -45,7 +52,14 @@ let failed = 0;
 const check = (ok, what) => { log(ok ? "ok  " : "FAIL", what); if (!ok) failed++; };
 // The whole VS Code it started, not only the launcher: one left open keeps the DevTools port and the folder.
 const stop = () => { try { spawnSync("taskkill", ["/F", "/T", "/PID", String(code.pid)], { stdio: "ignore" }); } catch {} };
-const done = (msg) => { log(failed ? `FAILED: ${failed}` : "PASS", msg ?? ""); stop(); setTimeout(() => process.exit(failed ? 1 : 0), 500); };
+// Exits once the port is free, so the next run neither meets this VS Code nor its locked files (up to 15 s).
+const done = async (msg) => {
+  log(failed ? `FAILED: ${failed}` : "PASS", msg ?? "");
+  stop();
+  for (let i = 0; i < 30 && (await fetch(`http://127.0.0.1:${PORT}/json`).then(() => true, () => false)); i++) await sleep(500);
+  await sleep(1000);
+  process.exit(failed ? 1 : 0);
+};
 setTimeout(() => { failed++; done("timed out"); }, 180000);
 
 // ---- DevTools: every frame's execution context, the webviews' among them
@@ -165,4 +179,16 @@ spawn(CODE, ["--reuse-window", ...dirs, story], { stdio: "ignore" });
 await sleep(3000);
 const again = await pageWith("!!document.querySelector('.board .card')", "the Storyboard opened again", 30);
 check(again.id !== board.id && await run(again, `return !!document.querySelector('header.slim') && /Tab Test/.test(document.querySelector('header.slim').textContent);`), "the story opened again keeps its header folded");
+
+// 5. A second story open beside it follows Show and Hide at once (EDGEweb's find, 2026-12-28: it kept its header until
+// it next redrew).
+spawn(CODE, ["--reuse-window", ...dirs, story2], { stdio: "ignore" });
+const other = await pageWith("!!document.querySelector('header') && /Second Test/.test(document.querySelector('header').textContent)", "the second story", 30);
+await sleep(500);
+await run(other, `document.querySelector('[data-act="toggleHead"]').click();`); // Show
+await sleep(1000);
+check(!(await run(again, `return !!document.querySelector('header.slim');`)), "Show in another story's Storyboard unfolds this one's header too");
+await run(other, `document.querySelector('[data-act="toggleHead"]').click();`); // Hide
+await sleep(1000);
+check(await run(again, `return !!document.querySelector('header.slim');`), "and Hide there folds it again");
 done();

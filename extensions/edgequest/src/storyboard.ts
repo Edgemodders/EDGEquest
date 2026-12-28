@@ -198,7 +198,12 @@ export class StoryboardEditor implements vscode.CustomTextEditorProvider {
   private async handle(m: Message, document: vscode.TextDocument, post: () => void): Promise<void> {
     switch (m.type) {
       case "ready": return post();
-      case "prefs": return void this.context.globalState.update(HeadHiddenKey, !!m.headHidden);
+      case "prefs": {
+        // Every Storyboard open follows Hide and Show at once, not only when it next redraws (EDGEweb, 2026-12-28).
+        await this.context.globalState.update(HeadHiddenKey, !!m.headHidden);
+        for (const draw of this.open.values()) draw();
+        return;
+      }
       case "place":
       case "layout": {
         const id = readStory(document.getText()).story?.id;
