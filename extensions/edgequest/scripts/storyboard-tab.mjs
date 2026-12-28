@@ -7,7 +7,7 @@
 // its own folder (%TEMP%\eqstoryboard). Build first.
 //   npm run build && node scripts/storyboard-tab.mjs
 // EQ_CODE: the Code.exe to run (default: EDGEwave's cached copy in %TEMP%\ewsmoke\vsc, else the per-user install).
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import { createRequire } from "node:module";
 import * as os from "node:os";
@@ -24,6 +24,8 @@ const PORT = 9351;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...a) => console.log("[storyboard-tab]", ...a);
 if (!fs.existsSync(CODE)) throw new Error(`No VS Code at ${CODE}: set EQ_CODE`);
+// A VS Code already on the port (one left open by an earlier run) would answer in place of ours.
+if (await fetch(`http://127.0.0.1:${PORT}/json`).then(() => true, () => false)) throw new Error(`Something already answers on port ${PORT}: close the VS Code an earlier run left open`);
 
 // Only its own folder, which carries its mark.
 if (fs.existsSync(T) && !fs.existsSync(path.join(T, ".eqstoryboard"))) throw new Error(`${T} is not this script's folder`);
@@ -41,7 +43,9 @@ const code = spawn(CODE, ["--new-window", ...dirs, "--disable-extensions", "--ex
 setTimeout(() => spawn(CODE, ["--reuse-window", ...dirs, story], { stdio: "ignore" }), 12000);
 let failed = 0;
 const check = (ok, what) => { log(ok ? "ok  " : "FAIL", what); if (!ok) failed++; };
-const done = (msg) => { log(failed ? `FAILED: ${failed}` : "PASS", msg ?? ""); try { code.kill(); } catch {} setTimeout(() => process.exit(failed ? 1 : 0), 500); };
+// The whole VS Code it started, not only the launcher: one left open keeps the DevTools port and the folder.
+const stop = () => { try { spawnSync("taskkill", ["/F", "/T", "/PID", String(code.pid)], { stdio: "ignore" }); } catch {} };
+const done = (msg) => { log(failed ? `FAILED: ${failed}` : "PASS", msg ?? ""); stop(); setTimeout(() => process.exit(failed ? 1 : 0), 500); };
 setTimeout(() => { failed++; done("timed out"); }, 180000);
 
 // ---- DevTools: every frame's execution context, the webviews' among them
@@ -91,8 +95,29 @@ const tabsOpen = async () => { let n = 0; for (const c of webviews()) { try { if
 const isTab = "document.body.dataset.mode === 'page' && !!document.querySelector('.beat')";
 const same = (a, b) => (a ?? "").toLowerCase() === (b ?? "").toLowerCase();
 
-// 1. A double-click opens the first beat's page; To Tab opens it in a tab on that beat; Back to the Storyboard brings it back.
+/** Where an element of a webview is on the window, for real mouse input: the webview's frame on the workbench
+ *  (the largest visible one: run while one webview shows) plus the element's place in it. */
+async function onWindow(page, selector) {
+  const inner = await run(page, `const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + Math.min(r.height / 2, 14) };`);
+  const outer = (await cdp("Runtime.evaluate", { returnByValue: true, expression: `(() => { const f = [...document.querySelectorAll('iframe')].map((x) => x.getBoundingClientRect()).filter((r) => r.width > 100 && r.height > 100).sort((a, b) => b.width * b.height - a.width * a.height)[0]; return f && { x: f.left, y: f.top }; })()` })).result.value;
+  return { x: outer.x + inner.x, y: outer.y + inner.y };
+}
+async function mouseClick(at, count) {
+  for (let n = 1; n <= count; n++) for (const type of ["mousePressed", "mouseReleased"]) await cdp("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", clickCount: n });
+}
+
+// 0. A real double-click (mouse input, two clicks) on a beat not chosen yet opens its page: the first click's redraw
+// had replaced the block before the browser's dblclick could come (EDGEweb's find, 2026-12-28).
 const board = await pageWith("!!document.querySelector('.board .card')", "the Storyboard", 90);
+await sleep(1000);
+const second = await run(board, `return document.querySelectorAll('.card')[1].dataset.beat;`);
+await mouseClick(await onWindow(board, `.card[data-beat="${second}"] .title`), 2);
+await sleep(800);
+const opened = await state(board);
+check(opened.page && same(opened.beat, await run(board, `return document.querySelector('.card[data-beat="${second}"] .title').textContent;`)), `a real double-click on the beat "${second}" opens its page (${opened.beat || "no page"})`);
+await run(board, `document.querySelector('.splitter-toggle').click();`); // hidden again for step 1
+
+// 1. A double-click opens the first beat's page; To Tab opens it in a tab on that beat; Back to the Storyboard brings it back.
 const first = await run(board, `const c = document.querySelector('.card'); c.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); await new Promise(r => setTimeout(r, 300)); return c.querySelector('.title').textContent;`);
 check((await state(board)).page, `a double-click on "${first}" opens its page below the board`);
 await run(board, `document.querySelector('[data-act="toTab"]').click();`);
@@ -100,7 +125,7 @@ const tab = await pageWith(isTab, "the beat page's tab", 30);
 await sleep(700);
 const inTab = await state(tab), boardNow = await state(board);
 check(same(inTab.beat, first), `the tab opens on the beat chosen: ${inTab.beat}`);
-check(!boardNow.page && /own tab/.test(boardNow.note), "the board has the whole tab, and says where the page is");
+check(!boardNow.page && /its tab/.test(boardNow.note), "the board has the whole tab, and says where the page is");
 await run(tab, `document.querySelector('[data-act="fromTab"]').click();`);
 await sleep(1500);
 const back = await state(board);
@@ -126,4 +151,18 @@ await sleep(1000);
 for (const type of ["rawKeyDown", "keyUp"]) await cdp("Input.dispatchKeyEvent", { type, key: "F4", code: "F4", windowsVirtualKeyCode: 115, modifiers: 2 });
 await sleep(1500);
 check((await state(board)).page && (await tabsOpen()) === 0, "the tab's own close: the page is back below the board");
+
+// 4. Hide folds the header, and the story closed and opened again keeps it folded (EDGEweb's find, 2026-12-28:
+// it lived only in the tab's own state).
+await run(board, `document.querySelector('[data-act="toggleHead"]').click();`);
+await sleep(500);
+check(await run(board, `return !!document.querySelector('header.slim');`), "Hide folds the header to one row");
+await mouseClick(await onWindow(board, ".viewport"), 1); // the Storyboard has the focus
+await sleep(500);
+for (const type of ["rawKeyDown", "keyUp"]) await cdp("Input.dispatchKeyEvent", { type, key: "F4", code: "F4", windowsVirtualKeyCode: 115, modifiers: 2 });
+await sleep(2000);
+spawn(CODE, ["--reuse-window", ...dirs, story], { stdio: "ignore" });
+await sleep(3000);
+const again = await pageWith("!!document.querySelector('.board .card')", "the Storyboard opened again", 30);
+check(again.id !== board.id && await run(again, `return !!document.querySelector('header.slim') && /Tab Test/.test(document.querySelector('header.slim').textContent);`), "the story opened again keeps its header folded");
 done();

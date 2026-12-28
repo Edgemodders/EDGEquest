@@ -15,12 +15,17 @@ import {
 
 type Path = (string | number)[];
 
+/** Where the Storyboard keeps whether its header is folded to one row. */
+const HeadHiddenKey = "edgequest.storyboard.headHidden";
+
 type Message =
   | { type: "ready" }
   // The beat page in a tab of its own (the owner, 2026-12-26, as REDcode's sector tree's To Tab).
   | { type: "selected"; beat: string }
   | { type: "toTab" }
   | { type: "fromTab" }
+  // The header folded to one row by Hide, kept for every story (the webview's own state goes with its tab).
+  | { type: "prefs"; headHidden: boolean }
   // A block moved by hand, and Layout, which forgets every place kept.
   | { type: "place"; beat: string; x: number; y: number }
   | { type: "layout" }
@@ -115,7 +120,8 @@ export class StoryboardEditor implements vscode.CustomTextEditorProvider {
     const post = () => {
       try {
         const show = this.showNext.get(key), model = boardModel(document.getText(), document.uri.fsPath);
-        for (const v of views) void v.postMessage({ type: "model", show, model: withTakeUris(model, project, v) });
+        const prefs = { headHidden: this.context.globalState.get<boolean>(HeadHiddenKey, false) };
+        for (const v of views) void v.postMessage({ type: "model", show, prefs, model: withTakeUris(model, project, v) });
         this.showNext.delete(key);
       } catch (e) {
         this.log(`Storyboard: ${e instanceof Error ? e.message : String(e)}`);
@@ -192,6 +198,7 @@ export class StoryboardEditor implements vscode.CustomTextEditorProvider {
   private async handle(m: Message, document: vscode.TextDocument, post: () => void): Promise<void> {
     switch (m.type) {
       case "ready": return post();
+      case "prefs": return void this.context.globalState.update(HeadHiddenKey, !!m.headHidden);
       case "place":
       case "layout": {
         const id = readStory(document.getText()).story?.id;

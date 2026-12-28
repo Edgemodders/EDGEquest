@@ -55,6 +55,7 @@
     if (e.data.type !== "model") return;
     model = e.data.model;
     moved = {}; // the places come back in the model
+    if (e.data.prefs) headHidden = !!e.data.prefs.headHidden; // the header folded or not, kept by the extension
     // The page is read from disk, the extension from its build: a build older than this page sends no ports.
     if (model.board && !model.board.outs) {
       app.innerHTML = `<p class="problems">This Storyboard page is newer than the extension's build: run <code>npm run build</code>, then restart the extension (Developer: Restart Extension Host, or F5 again).</p>`;
@@ -81,8 +82,8 @@
     document.body.classList.toggle("detail-hidden", hidden);
     const tools = `<div class="detail-tools"><button class="small" data-act="toTab" title="Open the beat page in a tab of its own, which can sit beside or below the Storyboard or go to its own window; the two follow each other's beat. The board then has this whole page">To Tab</button></div>`;
     const toggle = inTab ? "" : `<button class="splitter-toggle" data-act="toggleDetail" title="${hidden ? "Show the beat page" : "Hide the beat page"}" aria-expanded="${!hidden}">${hidden ? "˄" : "˅"}</button>`;
-    const tabNote = inTab ? `<span class="intab">The beat page is in its own tab. <a data-act="toTab">Show it</a> · <a data-act="fromTab">Bring it back here</a></span>`
-      : hidden && model.board ? `<span class="intab">Double-click a beat, or press its settings button, to open its page.</span>` : "";
+    const tabNote = inTab ? `<span class="intab" title="The beat page is in its own tab">Beat page in its tab: <a data-act="toTab">Show it</a> · <a data-act="fromTab">Bring it back here</a></span>`
+      : hidden && model.board ? `<span class="intab" title="Double-click a beat, or press its settings button, to open its page.">Double-click a beat, or press its settings button, to open its page.</span>` : "";
     app.innerHTML = header() + boardPane() +
       `<div class="splitter" title="${hidden ? "" : "Drag to resize the board. Double-click to fit it to the story."}">${toggle}${tabNote}</div>` +
       (inTab || hidden ? "" : `<div class="detail">${tools}${notices()}${beatPage()}${checklist()}</div>`);
@@ -497,10 +498,18 @@
     if (t.dataset.yaml !== undefined) return post({ type: "yaml", line: Number(t.dataset.yaml) || undefined });
     if (t.dataset.select) return select(t.dataset.select, true);
     const act = t.dataset.act;
-    if (!act && t.classList.contains("card")) return select(t.dataset.beat);
+    if (!act && t.classList.contains("card")) {
+      // A double-click is counted here, from two clicks on the same beat: the first click's redraw replaces the
+      // block, so the browser's own dblclick never comes (EDGEweb's script with real mouse input, 2026-12-28).
+      const beat = t.dataset.beat, now = Date.now(), twice = lastClick.beat === beat && now - lastClick.at < 500;
+      lastClick = twice ? { beat: "", at: 0 } : { beat, at: now };
+      if (twice) return openDetails(beat);
+      if (beat !== selected) select(beat); // the beat chosen already: no redraw, so a double-click stays on its block
+      return;
+    }
     if (act === "details") return openDetails(t.dataset.beat);
     if (act === "toggleDetail") { detailHidden = !detailHidden; save(); return render(); }
-    if (act === "toggleHead") { headHidden = !headHidden; save(); return render(); }
+    if (act === "toggleHead") { headHidden = !headHidden; save(); post({ type: "prefs", headHidden }); return render(); } // kept by the extension, for every story
     if (act === "toTab") return post({ type: "toTab" });
     if (act === "fromTab") { detailHidden = false; save(); return post({ type: "fromTab" }); }
     if (act === "addBeat") post({ type: "addBeat", after: t.dataset.after });
@@ -534,11 +543,15 @@
     }
   });
   // A double-click on a block opens its page, as on EDGEfactory's canvas (it renamed the beat before the study).
+  // The browser's own double-click, when the block was still there for it; two clicks counted above do the same.
+  let lastClick = { beat: "", at: 0 };
   app.addEventListener("dblclick", (e) => {
     const card = e.target.closest(".card");
-    if (card && !e.target.closest(".out")) openDetails(card.dataset.beat);
+    if (card && !e.target.closest(".out") && Date.now() - openedAt > 600) openDetails(card.dataset.beat);
   });
+  let openedAt = 0;
   function openDetails(beat) {
+    openedAt = Date.now();
     if (inTab) post({ type: "toTab" }); // shows the tab, which follows the beat chosen below
     else detailHidden = false;
     select(beat);

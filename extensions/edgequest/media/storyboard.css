@@ -44,7 +44,8 @@ body.detail-hidden .pane { flex: 1 1 auto; }
 body.detail-hidden .splitter { cursor: default; height: 24px; }
 body.detail-hidden .splitter::after { top: 0; }
 body.detail-hidden .splitter-toggle { top: 6px; }
-.splitter .intab { position: absolute; left: 1.2em; top: 5px; font-size: .9em; color: var(--vscode-descriptionForeground); }
+/* The hint or the tab's note, left of the middle button and never under it (a narrow pane cuts it with "…"). */
+.splitter .intab { position: absolute; left: 1.2em; top: 5px; max-width: calc(50% - 1.2em - 32px); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: .9em; color: var(--vscode-descriptionForeground); }
 /* To Tab, at the beat page's top right. */
 .detail-tools { position: sticky; top: 0; z-index: 2; float: right; display: flex; gap: .3em; align-items: center; padding-top: .5em; }
 /* The beat page in a tab of its own. */
