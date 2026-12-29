@@ -395,6 +395,10 @@ export function activate(context: vscode.ExtensionContext): EDGEquestApi {
     vscode.commands.registerCommand("edgequest.rebuildIndex", () => refresh(true)),
     vscode.commands.registerCommand("edgequest.setGameFolder", setGameFolder),
     vscode.commands.registerCommand("edgequest.find", findQuest),
+    // The same buttons while a search or a filter is on, with a filled icon (the EDGE rules of 2026-12-25 and 2026-12-28).
+    vscode.commands.registerCommand("edgequest.findOn", () => vscode.commands.executeCommand("edgequest.find")),
+    vscode.commands.registerCommand("edgequest.filterOn", () => vscode.commands.executeCommand("edgequest.filter")),
+    vscode.commands.registerCommand("edgequest.filterProjectOn", () => vscode.commands.executeCommand("edgequest.filterProject")),
     vscode.commands.registerCommand("edgequest.clearSearch", () => tree.setSearch("")),
     vscode.commands.registerCommand("edgequest.filter", async () => { const f = await askFilter("Filter the game's quests", tree.filterText); if (f !== undefined) tree.setFilter(f); }),
     vscode.commands.registerCommand("edgequest.clearFilter", () => tree.setFilter("")),

@@ -521,6 +521,24 @@ check(/madeWatchGlob = "source\/\{archive,resources\}\/\*\*"/.test(tree) && /mad
   }
 }
 
+// Folded stays folded (the EDGE rule of 2026-12-25, core/openRows.ts): a folder folded by hand under a filter stays
+// folded through new words and after Clear; one the filter opened by itself goes back to how the modder had it.
+{
+  const rows = new core.OpenRows();
+  rows.note("a", true); // opened by hand, nothing narrowing
+  rows.narrow(true); // a filter comes on
+  const firstWords = [rows.isOpenNarrowed("a", true), rows.isOpenNarrowed("b", true)];
+  rows.note("a", false); // folded under the filter
+  rows.narrow(true); // new words
+  const newWords = [rows.isOpenNarrowed("a", true), rows.isOpenNarrowed("b", true)];
+  rows.narrow(false); // Clear
+  const cleared = [rows.isOpen("a"), rows.isOpen("b")];
+  rows.narrow(true); // a new filter after the Clear
+  const again = rows.isOpenNarrowed("a", true);
+  check(JSON.stringify([firstWords, newWords, cleared, again]) === JSON.stringify([[true, true], [false, true], [false, false], true]),
+    "a folder folded under a filter stays folded through new words and Clear, until a new filter finds something in it", JSON.stringify([firstWords, newWords, cleared, again]));
+}
+
 // The EDGE Library for quests (2026-12-26): a quest item read from the shared root, taken into a project with
 // the came-from note other tools' entries share, "newer in the Library" after a change, and Add to Library
 // waiting on the `quest` kind (EDGEbuilder #20). All in a scratch folder, with EDGE_LIBRARY_CONFIG.

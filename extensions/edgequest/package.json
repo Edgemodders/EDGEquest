@@ -141,6 +141,12 @@
         "icon": "$(search)"
       },
       {
+        "command": "edgequest.findOn",
+        "title": "Search...",
+        "category": "EDGEquest",
+        "icon": "$(edgequest-search-filled)"
+      },
+      {
         "command": "edgequest.clearSearch",
         "title": "Clear the Search",
         "category": "EDGEquest",
@@ -153,6 +159,12 @@
         "icon": "$(filter)"
       },
       {
+        "command": "edgequest.filterOn",
+        "title": "Filter...",
+        "category": "EDGEquest",
+        "icon": "$(filter-filled)"
+      },
+      {
         "command": "edgequest.clearFilter",
         "title": "Clear the Filter",
         "category": "EDGEquest",
@@ -163,6 +175,12 @@
         "title": "Filter...",
         "category": "EDGEquest",
         "icon": "$(filter)"
+      },
+      {
+        "command": "edgequest.filterProjectOn",
+        "title": "Filter...",
+        "category": "EDGEquest",
+        "icon": "$(filter-filled)"
       },
       {
         "command": "edgequest.clearProjectFilter",
@@ -349,7 +367,12 @@
         },
         {
           "command": "edgequest.filter",
-          "when": "view == edgequest.gameQuests",
+          "when": "view == edgequest.gameQuests && !edgequest.filtering",
+          "group": "navigation@2"
+        },
+        {
+          "command": "edgequest.filterOn",
+          "when": "view == edgequest.gameQuests && edgequest.filtering",
           "group": "navigation@2"
         },
         {
@@ -359,7 +382,12 @@
         },
         {
           "command": "edgequest.find",
-          "when": "view == edgequest.gameQuests",
+          "when": "view == edgequest.gameQuests && !edgequest.searching",
+          "group": "navigation@1"
+        },
+        {
+          "command": "edgequest.findOn",
+          "when": "view == edgequest.gameQuests && edgequest.searching",
           "group": "navigation@1"
         },
         {
@@ -369,7 +397,12 @@
         },
         {
           "command": "edgequest.filterProject",
-          "when": "view == edgequest.project",
+          "when": "view == edgequest.project && !edgequest.projectFiltering",
+          "group": "navigation@0"
+        },
+        {
+          "command": "edgequest.filterProjectOn",
+          "when": "view == edgequest.project && edgequest.projectFiltering",
           "group": "navigation@0"
         },
         {
@@ -488,6 +521,18 @@
         {
           "command": "edgequest.library.add",
           "when": "edgequest.libraryKind && resourceFilename =~ /\\.quest\\.yaml$/"
+        },
+        {
+          "command": "edgequest.findOn",
+          "when": "false"
+        },
+        {
+          "command": "edgequest.filterOn",
+          "when": "false"
+        },
+        {
+          "command": "edgequest.filterProjectOn",
+          "when": "false"
         }
       ],
       "explorer/context": [
@@ -628,7 +673,16 @@
         ],
         "priority": "default"
       }
-    ]
+    ],
+    "icons": {
+      "edgequest-search-filled": {
+        "description": "A search is on",
+        "default": {
+          "fontPath": "./media/edge-search-filled.ttf",
+          "fontCharacter": "\\E001"
+        }
+      }
+    }
   },
   "scripts": {
     "vscode:prepublish": "npm run build",

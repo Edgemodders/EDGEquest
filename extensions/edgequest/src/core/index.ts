@@ -9,6 +9,7 @@ export * from "./voice";
 export * from "./calls";
 export * from "./copyScene";
 export * from "./viewFilter";
+export * from "./openRows";
 export * from "./wikiPages";
 export * from "./storyEdit";
 export * from "./soundEvents";

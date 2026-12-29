@@ -3,7 +3,7 @@
 // place of everything; a filter narrows whatever the view shows, keeping the folders (viewFilter.ts).
 
 import * as vscode from "vscode";
-import { filterWords, matchesFilter, questOf, viewState, type QuestIndex } from "./core";
+import { OpenRows, filterWords, matchesFilter, questOf, viewState, type QuestIndex } from "./core";
 
 /** The folders a quest lives under, first in the tree. Other folders holding quest files follow. */
 const Roots = ["base\\quest", "ep1\\quest", "base\\open_world", "ep1\\openworld"];
@@ -36,13 +36,12 @@ export class QuestTree implements vscode.TreeDataProvider<TreeNode> {
   private shown = 0;
   /** Changes with each search and filter, so rows open afresh. */
   private version = 0;
-  /** The folders open while nothing narrows the view, kept here: VS Code forgets a row's state once a filter has
-   *  hidden it (EDGEfx's finding, 2026-12-21), so clearing gives each folder its state back from this. */
-  private readonly openFolders = new Set<string>();
+  /** Which folders are open, kept here (core/openRows.ts, the EDGE rule): a folder folded by hand under a search or
+   *  a filter stays folded through new words and Clear, and is folded in its own state too. */
+  private readonly rows = new OpenRows();
   /** From the view's onDidExpandElement and onDidCollapseElement. */
   folderOpened(n: TreeNode, open: boolean): void {
-    if (n.kind !== "folder" || this.hits || this.filter) return;
-    if (open) this.openFolders.add(n.path); else this.openFolders.delete(n.path);
+    if (n.kind === "folder") this.rows.note(n.path, open);
   }
   /** Tells the view what narrows it and what to say when it is empty. */
   onState: (s: { description?: string; empty?: string; message?: string; searching: boolean; filtering: boolean }) => void = () => undefined;
@@ -73,6 +72,7 @@ export class QuestTree implements vscode.TreeDataProvider<TreeNode> {
     const paths = (this.hits ? [...this.hits.keys()] : this.all).filter((p) => matchesFilter(p, words));
     this.shown = paths.length;
     this.version++;
+    this.rows.narrow(!!(this.hits || this.filter));
     this.build(paths);
     const s = viewState({ filter: this.filter, search: this.search, shown: this.shown, searchHits: this.hits?.size });
     this.onState({ ...s, searching: !!this.hits, filtering: !!this.filter });
@@ -118,7 +118,7 @@ export class QuestTree implements vscode.TreeDataProvider<TreeNode> {
     if (n.kind === "folder") {
       // A search or filter that leaves a few hundred files opens the folders, so the hits show.
       const narrowed = !!(this.hits || this.filter);
-      const open = narrowed ? this.shown <= 300 : this.openFolders.has(n.path);
+      const open = narrowed ? this.rows.isOpenNarrowed(n.path, this.shown <= 300) : this.rows.isOpen(n.path);
       const item = new vscode.TreeItem(n.name, open ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.Collapsed);
       item.id = narrowed ? `${this.version}:${n.path}` : n.path;
       item.description = this.titles.get(n.path);

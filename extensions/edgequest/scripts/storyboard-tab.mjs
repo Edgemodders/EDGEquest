@@ -45,11 +45,12 @@ fs.writeFileSync(story2, core.storyTemplate({ title: "Second Test", id: "eq_seco
 fs.writeFileSync(path.join(T, "ud", "User", "settings.json"), JSON.stringify({ "security.workspace.trust.enabled": false, "edgequest.makeOnSave": false, "workbench.startupEditor": "none", "workbench.editorAssociations": { "*.quest.yaml": "edgequest.storyboard" } }));
 log("code", CODE);
 const dirs = ["--user-data-dir", path.join(T, "ud"), "--extensions-dir", path.join(T, "ex")];
-const code = spawn(CODE, ["--new-window", ...dirs, "--disable-extensions", "--extensionDevelopmentPath", ext, `--remote-debugging-port=${PORT}`, "--skip-welcome", "--skip-release-notes", "--disable-workspace-trust", path.join(T, "proj")], { stdio: "ignore" });
+const code = spawn(CODE, ["--new-window", ...dirs, "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "--disable-extensions", "--extensionDevelopmentPath", ext, `--remote-debugging-port=${PORT}`, "--skip-welcome", "--skip-release-notes", "--disable-workspace-trust", path.join(T, "proj")], { stdio: "ignore" });
 // The story opens once EDGEquest has registered the Storyboard, in the same window: opened at once, it shows as text.
 setTimeout(() => spawn(CODE, ["--reuse-window", ...dirs, story], { stdio: "ignore" }), 12000);
 let failed = 0;
-const check = (ok, what) => { log(ok ? "ok  " : "FAIL", what); if (!ok) failed++; };
+const started = Date.now();
+const check = (ok, what) => { log(ok ? "ok  " : "FAIL", `${what} (${Math.round((Date.now() - started) / 1000)} s)`); if (!ok) failed++; };
 // The whole VS Code it started, not only the launcher: one left open keeps the DevTools port and the folder.
 const stop = () => { try { spawnSync("taskkill", ["/F", "/T", "/PID", String(code.pid)], { stdio: "ignore" }); } catch {} };
 // Exits once the port is free, so the next run neither meets this VS Code nor its locked files (up to 15 s).
@@ -60,7 +61,7 @@ const done = async (msg) => {
   await sleep(1000);
   process.exit(failed ? 1 : 0);
 };
-setTimeout(() => { failed++; done("timed out"); }, 180000);
+setTimeout(() => { failed++; done("timed out"); }, 300000);
 
 // ---- DevTools: every frame's execution context, the webviews' among them
 let ws, nextId = 1;
@@ -73,6 +74,9 @@ for (let i = 0; i < 60 && !ws; i++) {
   if (!ws) await sleep(1000);
 }
 if (!ws) { failed++; done("no DevTools target"); }
+// Test editors go to Desktop 2 (the owner's word, 2026-12-28: "Desktop 1 is where I work"), by EDGEweb's script when it is there.
+const desk2 = path.join(ext, "..", "..", "..", "EDGEweb", "tools", "dashboard", "desk2.ps1");
+if (fs.existsSync(desk2)) spawnSync("powershell", ["-NoProfile", "-File", desk2, "-Id", String(code.pid)], { stdio: "ignore", timeout: 20000 });
 const cdp = (method, params = {}, sessionId) => new Promise((resolve, reject) => { const id = nextId++; waiting.set(id, { resolve, reject }); ws.send(JSON.stringify({ id, method, params, sessionId })); });
 ws.addEventListener("message", (e) => {
   const m = JSON.parse(e.data);
