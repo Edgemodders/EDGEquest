@@ -148,7 +148,10 @@ export async function writeScene(story: Story, spec: SceneSpec, inst: Instances,
     handle(await inst.make("questFactsDBCondition", { type: handle(await inst.make("questVarComparison_ConditionType", { comparisonType, factName, value })) }));
   const seconds = async (n: number) =>
     questNode("questPauseConditionNodeDefinition", { condition: handle(await inst.make("questTimeCondition", { type: handle(await inst.make("questRealtimeDelay_ConditionType", { hours: 0, minutes: 0, seconds: n, miliseconds: 0 })) })) });
-  /** Combat, a chase or a cutscene interrupts a call: the quest's scene node hears it through this scenario. */
+  /** Combat, a chase or a cutscene interrupts a call: the quest's scene node hears it through this scenario. As the
+   *  game's own calls do (sq026_02_holocall_judy, read 2026-12-29): on answering, the Holocall scenario on, the 6 m
+   *  rule off and interruption itself on; on hanging up, the Holocall scenario off and the 6 m rule on again. The first
+   *  build turned interruption off, so a fight never interrupted a call (EDGEweb's run of test 11 step 7, 2026-12-28). */
   const interruption = async (on: boolean): Promise<Node> => {
     const id = nextNode++;
     const toggle = async (scenario: number, enable: number) => handle(await inst.make("scnOverrideInterruptionScenario_InterruptionOperation", {
@@ -158,7 +161,7 @@ export async function writeScene(story: Story, spec: SceneSpec, inst: Instances,
       id, inOrdinal: 0, next: [],
       data: await inst.make("scnInterruptManagerNode", {
         ffStrategy: "automatic", nodeId: nodeId(id),
-        interruptionOperations: [await toggle(2, on ? 1 : 0), await toggle(0, 0), ...(on ? [handle(await inst.make("scnToggleInterruption_InterruptionOperation", { enable: 0 }))] : [])],
+        interruptionOperations: [await toggle(2, on ? 1 : 0), await toggle(0, on ? 0 : 1), ...(on ? [handle(await inst.make("scnToggleInterruption_InterruptionOperation", { enable: 1 }))] : [])],
       }),
     };
     nodes.push(n);

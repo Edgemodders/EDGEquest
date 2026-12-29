@@ -70,6 +70,10 @@ const check = (ok, what, detail = "") => {
     "the caller is actor 0 on the phone and V after them, and only the caller's lines are phone lines");
   check(["start_activate=1", "rejectable=1", "rejected=0", "start_done=0", "end_activate=1", "end_done=0"].every((f) => factsSet.includes(`holo_judy_calls_v_${f}`)) && root.exitPoints.map((e) => e.name.$value).join() === "end,rejected" && root.interruptionScenarios[1]?.name.$value === "Holocall",
     "it rings, hears V answer or reject, and hangs up, by the phone's facts", factsSet.join());
+  // As the game's calls (sq026_02_holocall_judy): answering turns the Holocall scenario and interruption itself on and the
+  // 6 m rule off; hanging up turns Holocall off and the 6 m rule on again (EDGEweb's run of test 11 step 7, 2026-12-28).
+  const ops = nodes.filter((n) => n.$type === "scnInterruptManagerNode").map((n) => n.interruptionOperations.map(unwrap).map((o) => o.$type === "scnToggleInterruption_InterruptionOperation" ? `all=${o.enable}` : `${o.scenarioId.id}=${unwrap(o.scenarioOperations[0]).enable}`).join(","));
+  check(ops[0] === "2=1,0=0,all=1" && ops.length > 1 && ops.slice(1).every((o) => o === "2=0,0=1"), "answering lets a fight interrupt the call, as the game's calls do, and hanging up puts the 6 m rule back", ops.join(" | "));
   const ids = new Set(nodes.map((n) => n.nodeId.id)), goesTo = nodes.flatMap((n) => (n.outputSockets ?? []).flatMap((o) => o.destinations.map((d) => d.nodeId.id)));
   check(ids.size === nodes.length && goesTo.every((i) => ids.has(i)) && nodes.every((n) => n.$type === "scnStartNode" || goesTo.includes(n.nodeId.id)), "every step of the call is reached, and leads to one that exists");
   const alone = core.cr2wJson((await core.writeScene(s, { name: "x", items: [{ kind: "line", speaker: "V", text: "Hm." }] }, inst)).root).Data.RootChunk;
