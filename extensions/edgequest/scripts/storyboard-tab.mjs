@@ -44,6 +44,22 @@ fs.writeFileSync(story2, core.storyTemplate({ title: "Second Test", id: "eq_seco
 // The Storyboard named for story files, so VS Code waits for EDGEquest rather than showing the text when it is slow to start.
 fs.writeFileSync(path.join(T, "ud", "User", "settings.json"), JSON.stringify({ "security.workspace.trust.enabled": false, "edgequest.makeOnSave": false, "workbench.startupEditor": "none", "workbench.editorAssociations": { "*.quest.yaml": "edgequest.storyboard" } }));
 log("code", CODE);
+// A VS Code started from another folder makes itself the PC's vscode:// link handler (EDGEweb saw it, 2026-12-28; EDGEhack's
+// smoke test keeps the same guard): the handler is kept here and put back at the end, also when the script dies. A test
+// copy's own path (this one, or any under a temp or .vscode-test folder) is never kept, so another test's leftover is not restored.
+const LINK_KEY = "HKCU\\Software\\Classes\\vscode\\shell\\open\\command";
+const readLink = () => { try { return /REG_(?:EXPAND_)?SZ\s+(.*)$/m.exec(spawnSync("reg", ["query", LINK_KEY, "/ve"], { encoding: "utf8" }).stdout ?? "")?.[1].trim() ?? null; } catch { return null; } };
+const isTestCopy = (v) => !!v && (v.toLowerCase().includes(path.dirname(CODE).toLowerCase()) || /[\\/]\.vscode-test[\\/]|[\\/]Te?mp[\\/]|[\\/]ewsmoke[\\/]/i.test(v));
+const linkBefore = readLink();
+const keptLink = isTestCopy(linkBefore) ? null : linkBefore;
+if (linkBefore && !keptLink) log("note: the vscode:// link handler is on a test copy already; left alone");
+const putLinkBack = () => {
+  const now = keptLink ? readLink() : null;
+  if (!now || now === keptLink || !isTestCopy(now)) return;
+  const r = spawnSync("reg", ["add", LINK_KEY, "/ve", "/t", "REG_SZ", "/d", keptLink, "/f"], { stdio: "ignore" });
+  log(r.status === 0 ? "note: put the vscode:// link handler back to the VS Code it was before the test" : "FAIL could not put the vscode:// link handler back: open the installed VS Code once to fix it");
+};
+process.on("exit", putLinkBack);
 const dirs = ["--user-data-dir", path.join(T, "ud"), "--extensions-dir", path.join(T, "ex")];
 const code = spawn(CODE, ["--new-window", ...dirs, "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "--disable-extensions", "--extensionDevelopmentPath", ext, `--remote-debugging-port=${PORT}`, "--skip-welcome", "--skip-release-notes", "--disable-workspace-trust", path.join(T, "proj")], { stdio: "ignore" });
 // The story opens once EDGEquest has registered the Storyboard, in the same window: opened at once, it shows as text.
@@ -78,6 +94,9 @@ if (!ws) { failed++; done("no DevTools target"); }
 const desk2 = path.join(ext, "..", "..", "..", "EDGEweb", "tools", "dashboard", "desk2.ps1");
 if (fs.existsSync(desk2)) spawnSync("powershell", ["-NoProfile", "-File", desk2, "-Id", String(code.pid)], { stdio: "ignore", timeout: 20000 });
 const cdp = (method, params = {}, sessionId) => new Promise((resolve, reject) => { const id = nextId++; waiting.set(id, { resolve, reject }); ws.send(JSON.stringify({ id, method, params, sessionId })); });
+// Input events wait for the window to show a frame, which a window on another desktop may never do: 5 s at most each
+// (a run hung at the tab's own close, 2026-12-28). The event has reached VS Code by then.
+const input = (method, params) => Promise.race([cdp(method, params).catch(() => undefined), sleep(5000)]);
 ws.addEventListener("message", (e) => {
   const m = JSON.parse(e.data);
   if (m.id && waiting.has(m.id)) { const w = waiting.get(m.id); waiting.delete(m.id); m.error ? w.reject(new Error(m.error.message)) : w.resolve(m.result); return; }
@@ -121,7 +140,7 @@ async function onWindow(page, selector) {
   return { x: outer.x + inner.x, y: outer.y + inner.y };
 }
 async function mouseClick(at, count) {
-  for (let n = 1; n <= count; n++) for (const type of ["mousePressed", "mouseReleased"]) await cdp("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", clickCount: n });
+  for (let n = 1; n <= count; n++) for (const type of ["mousePressed", "mouseReleased"]) await input("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", clickCount: n });
 }
 
 // 0. A real double-click (mouse input, two clicks) on a beat not chosen yet opens its page: the first click's redraw
@@ -144,6 +163,9 @@ await sleep(700);
 const inTab = await state(tab), boardNow = await state(board);
 check(same(inTab.beat, first), `the tab opens on the beat chosen: ${inTab.beat}`);
 check(!boardNow.page && /its tab/.test(boardNow.note), "the board has the whole tab, and says where the page is");
+// The note's links in full, in the half-width pane To Tab leaves (EDGEweb, 2026-12-28: at 402 px "Bring it back here" was cut off).
+const fits = await run(board, `const s = document.querySelector('.intab'), a = s.querySelector('[data-act="fromTab"]').getBoundingClientRect(); return { fits: s.scrollWidth <= s.clientWidth + 1 && a.right <= s.getBoundingClientRect().right + 1, pane: document.querySelector('.splitter').clientWidth };`);
+check(fits.fits, `the note shows "Bring it back here" whole, in a pane of ${fits.pane} px`);
 await run(tab, `document.querySelector('[data-act="fromTab"]').click();`);
 await sleep(1500);
 const back = await state(board);
@@ -166,7 +188,7 @@ check((await state(board)).page && (await tabsOpen()) === 0, "the board's Bring 
 await run(board, `document.querySelector('[data-act="toTab"]').click();`);
 await pageWith(isTab, "the third tab", 30);
 await sleep(1000);
-for (const type of ["rawKeyDown", "keyUp"]) await cdp("Input.dispatchKeyEvent", { type, key: "F4", code: "F4", windowsVirtualKeyCode: 115, modifiers: 2 });
+for (const type of ["rawKeyDown", "keyUp"]) await input("Input.dispatchKeyEvent", { type, key: "F4", code: "F4", windowsVirtualKeyCode: 115, modifiers: 2 });
 await sleep(1500);
 check((await state(board)).page && (await tabsOpen()) === 0, "the tab's own close: the page is back below the board");
 
@@ -177,7 +199,7 @@ await sleep(500);
 check(await run(board, `return !!document.querySelector('header.slim');`), "Hide folds the header to one row");
 await mouseClick(await onWindow(board, ".viewport"), 1); // the Storyboard has the focus
 await sleep(500);
-for (const type of ["rawKeyDown", "keyUp"]) await cdp("Input.dispatchKeyEvent", { type, key: "F4", code: "F4", windowsVirtualKeyCode: 115, modifiers: 2 });
+for (const type of ["rawKeyDown", "keyUp"]) await input("Input.dispatchKeyEvent", { type, key: "F4", code: "F4", windowsVirtualKeyCode: 115, modifiers: 2 });
 await sleep(2000);
 spawn(CODE, ["--reuse-window", ...dirs, story], { stdio: "ignore" });
 await sleep(3000);

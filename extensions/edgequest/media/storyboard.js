@@ -82,7 +82,7 @@
     document.body.classList.toggle("detail-hidden", hidden);
     const tools = `<div class="detail-tools"><button class="small" data-act="toTab" title="Open the beat page in a tab of its own, which can sit beside or below the Storyboard or go to its own window; the two follow each other's beat. The board then has this whole page">To Tab</button></div>`;
     const toggle = inTab ? "" : `<button class="splitter-toggle" data-act="toggleDetail" title="${hidden ? "Show the beat page" : "Hide the beat page"}" aria-expanded="${!hidden}">${hidden ? "˄" : "˅"}</button>`;
-    const tabNote = inTab ? `<span class="intab" title="The beat page is in its own tab">Beat page in its tab: <a data-act="toTab">Show it</a> · <a data-act="fromTab">Bring it back here</a></span>`
+    const tabNote = inTab ? `<span class="intab wide" title="The beat page is in its own tab">Beat page in its tab: <a data-act="toTab">Show it</a> · <a data-act="fromTab">Bring it back here</a></span>`
       : hidden && model.board ? `<span class="intab" title="Double-click a beat, or press its settings button, to open its page.">Double-click a beat, or press its settings button, to open its page.</span>` : "";
     app.innerHTML = header() + boardPane() +
       `<div class="splitter" title="${hidden ? "" : "Drag to resize the board. Double-click to fit it to the story."}">${toggle}${tabNote}</div>` +

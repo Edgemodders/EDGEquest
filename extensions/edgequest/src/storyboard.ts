@@ -149,7 +149,8 @@ export class StoryboardEditor implements vscode.CustomTextEditorProvider {
       if (open) return open.reveal();
       const tab = vscode.window.createWebviewPanel("edgequest.beatPage", `${path.basename(document.uri.fsPath)} · Beat page`,
         { viewColumn: vscode.ViewColumn.Beside, preserveFocus: false }, { enableScripts: true, localResourceRoots: [media, takes], retainContextWhenHidden: true });
-      tab.iconPath = vscode.Uri.joinPath(this.context.extensionUri, "images", "activity.svg");
+      // A light and a dark file: a tab's icon gets no currentColor, so activity.svg drew black on a dark tab (EDGEweb, 2026-12-28).
+      tab.iconPath = { light: vscode.Uri.joinPath(this.context.extensionUri, "images", "tab-light.svg"), dark: vscode.Uri.joinPath(this.context.extensionUri, "images", "tab-dark.svg") };
       tab.webview.html = this.html(tab.webview, media, "page");
       this.tabs.set(key, tab);
       // Kept here: a closed tab's .webview throws, so its close handler must not ask for it.
