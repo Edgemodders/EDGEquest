@@ -11,6 +11,8 @@ import { newQuest, ProjectTree } from "./projectTree";
 import { openRaw, QuestPages } from "./questPage";
 import { QuestTree, type TreeNode } from "./questTree";
 import { StoryboardEditor } from "./storyboard";
+import { LibraryTree } from "./libraryTree";
+import { registerLibrary } from "./libraryCommands";
 import { connectAssistant, installServer, registerWithEditor } from "./mcp";
 
 /** The parts of REDcode's API (version 1, docs/api.md) EDGEquest uses. */
@@ -118,7 +120,8 @@ async function bridgeNow(): Promise<BridgeClient> {
 /** Lists the game's quest files in the view, then checks the index and builds it in the background when needed. */
 function refresh(rebuild = false): Promise<void> {
   if (loading) return loading;
-  loading = (async () => {
+  // The view's moving line while it reads, as REDcode's Game Assets has (the owner, 2026-12-26).
+  loading = Promise.resolve(vscode.window.withProgress({ location: { viewId: "edgequest.gameQuests" } }, async () => {
     index = loadIndex(cacheDir);
     tree.setIndex(index);
     const game = await findGame(true);
@@ -141,14 +144,16 @@ function refresh(rebuild = false): Promise<void> {
       return setState("error");
     }
     if (rebuild || !index || !(await isIndexCurrent(index, bridge))) void buildIndexNow(bridge, rebuild ? "Rebuilding" : index ? "The game changed: rebuilding" : "Building");
-  })().finally(() => (loading = undefined));
+  })).finally(() => (loading = undefined));
   return loading;
 }
 
 function buildIndexNow(bridge: BridgeClient, verb: string): Promise<void> {
   if (indexing) return indexing;
   log(`${verb} the quest index`);
-  indexing = Promise.resolve(
+  // The words in the status bar, and the moving line on Game Quests while the index is built.
+  const onView = <T>(work: () => Thenable<T>) => vscode.window.withProgress({ location: { viewId: "edgequest.gameQuests" } }, work);
+  indexing = Promise.resolve(onView(() =>
     vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: "EDGEquest: quest index" }, async (p) => {
       let last = 0;
       try {
@@ -164,7 +169,7 @@ function buildIndexNow(bridge: BridgeClient, verb: string): Promise<void> {
       } catch (e) {
         log(`The quest index could not be built: ${e instanceof Error ? e.message : String(e)}`);
       }
-    }),
+    })),
   ).finally(() => (indexing = undefined));
   return indexing;
 }
@@ -347,6 +352,12 @@ export function activate(context: vscode.ExtensionContext): EDGEquestApi {
     void vscode.commands.executeCommand("setContext", "edgequest.projectFiltering", s.filtering);
   };
   const refreshProjects = () => projects.later();
+  // The Library view, below the Project view: quests kept in the EDGE Library every EDGE tool shares.
+  const library = new LibraryTree();
+  projects.libraryItems = () => library.items;
+  library.onDidChangeTreeData(() => projects.later());
+  context.subscriptions.push(library, vscode.window.createTreeView("edgequest.library", { treeDataProvider: library }));
+  registerLibrary(context, { library, projects: () => projects.projects(), refreshProjects, gameFolder: () => redcode()?.gamePath(), log });
   // REDcode finds its project while it activates: read it once after activate(), then follow its changes.
   // Without REDcode (or when it could not start) the view shows workspace folders that are projects.
   const rc = vscode.extensions.getExtension<REDcodeApi>("edgemodders.redcode-cyberpunk");
@@ -384,6 +395,10 @@ export function activate(context: vscode.ExtensionContext): EDGEquestApi {
     vscode.commands.registerCommand("edgequest.rebuildIndex", () => refresh(true)),
     vscode.commands.registerCommand("edgequest.setGameFolder", setGameFolder),
     vscode.commands.registerCommand("edgequest.find", findQuest),
+    // The same buttons while a search or a filter is on, with a filled icon (the EDGE rules of 2026-12-25 and 2026-12-28).
+    vscode.commands.registerCommand("edgequest.findOn", () => vscode.commands.executeCommand("edgequest.find")),
+    vscode.commands.registerCommand("edgequest.filterOn", () => vscode.commands.executeCommand("edgequest.filter")),
+    vscode.commands.registerCommand("edgequest.filterProjectOn", () => vscode.commands.executeCommand("edgequest.filterProject")),
     vscode.commands.registerCommand("edgequest.clearSearch", () => tree.setSearch("")),
     vscode.commands.registerCommand("edgequest.filter", async () => { const f = await askFilter("Filter the game's quests", tree.filterText); if (f !== undefined) tree.setFilter(f); }),
     vscode.commands.registerCommand("edgequest.clearFilter", () => tree.setFilter("")),

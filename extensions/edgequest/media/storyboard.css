@@ -3,7 +3,12 @@ html, body { height: 100%; }
 body { font-family: var(--vscode-font-family); font-size: var(--vscode-font-size); color: var(--vscode-foreground); background: var(--vscode-editor-background); padding: 0; margin: 0; overflow: hidden; }
 /* Three rows: the header, the board pane (its height set by the splitter), the beat page scrolling below. */
 #app { display: flex; flex-direction: column; height: 100vh; }
-header { flex: none; padding: .8em 1.2em .6em; border-bottom: 1px solid var(--vscode-panel-border); }
+header { flex: none; position: relative; padding: .8em 1.2em .6em; border-bottom: 1px solid var(--vscode-panel-border); }
+/* Hide at the header's top right; hidden, the header is one row: "Storyboard → <quest>" and Show. */
+header .headtoggle { position: absolute; top: .8em; right: 1.2em; }
+header.slim { display: flex; align-items: center; gap: 1em; padding: .35em 1.2em; }
+header.slim .kind { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+header.slim .slimtitle { text-transform: none; letter-spacing: normal; font-weight: 600; color: var(--vscode-foreground); }
 h1 { font-size: 1.4em; margin: .1em 0; }
 h2 { font-size: 1em; text-transform: uppercase; letter-spacing: .08em; color: var(--vscode-textLink-foreground); margin: 1.4em 0 .5em; }
 h3 { font-size: 1em; margin: 1em 0 .3em; display: flex; gap: .8em; align-items: baseline; }
@@ -27,27 +32,94 @@ a { color: var(--vscode-textLink-foreground); cursor: pointer; text-decoration: 
 .zoom { position: absolute; right: .6em; bottom: .6em; display: flex; gap: 2px; opacity: .7; z-index: 1; }
 .zoom:hover { opacity: 1; }
 .zoom button { min-width: 2.2em; padding: .15em .5em; }
-.splitter { flex: none; height: 5px; cursor: row-resize; background: var(--vscode-panel-border); }
-.splitter:hover, .splitter.dragging { background: var(--vscode-focusBorder); }
+/* The splitter: a line with a button in its middle that hides and shows the beat page, as REDcode's viewer
+   splitter does for its side panel (turned on its side here). */
+.splitter { flex: none; position: relative; height: 12px; cursor: row-resize; }
+.splitter::after { content: ""; position: absolute; left: 0; right: 0; top: 5px; height: 2px; background: var(--vscode-panel-border); pointer-events: none; }
+.splitter:hover::after, .splitter.dragging::after { background: var(--vscode-focusBorder); }
+.splitter-toggle { position: absolute; z-index: 1; left: calc(50% - 24px); top: 0; width: 48px; height: 12px; padding: 0; font-size: 12px; line-height: 10px;
+  background: var(--vscode-editor-background); color: var(--vscode-foreground); border: 1px solid var(--vscode-panel-border); cursor: pointer; }
+.splitter-toggle:hover { border-color: var(--edge-accent, #fcee0a); color: var(--edge-accent, #fcee0a); }
+body.detail-hidden .pane { flex: 1 1 auto; }
+body.detail-hidden .splitter { cursor: default; height: 24px; }
+body.detail-hidden .splitter::after { top: 0; }
+body.detail-hidden .splitter-toggle { top: 6px; }
+/* The hint or the tab's note, left of the middle button and never under it (a narrow pane cuts it with "…"). */
+.splitter .intab { position: absolute; left: 1.2em; top: 5px; max-width: calc(50% - 1.2em - 32px); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: .9em; color: var(--vscode-descriptionForeground); }
+/* With the beat page in its tab there is no middle button: the note and its links take the whole line (EDGEweb, 2026-12-28). */
+.splitter .intab.wide { max-width: calc(100% - 2.4em); }
+/* To Tab, at the beat page's top right. */
+.detail-tools { position: sticky; top: 0; z-index: 2; float: right; display: flex; gap: .3em; align-items: center; padding-top: .5em; }
+/* The beat page in a tab of its own. */
+body[data-mode="page"] .tabhead { display: flex; align-items: center; gap: 1em; }
+body[data-mode="page"] .tabhead .kind { flex: 1; }
 .detail { flex: 1 1 auto; overflow: auto; padding: 0 1.2em 3em; }
-.board svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
-.arrow { fill: none; stroke: var(--vscode-descriptionForeground); stroke-width: 1.5; }
-.arrow.choice { stroke: var(--vscode-textLink-foreground); }
-.arrow-head { fill: var(--vscode-descriptionForeground); }
-.arrow-head.choice { fill: var(--vscode-textLink-foreground); }
-.arrow-label { fill: var(--vscode-textLink-foreground); font-size: 11px; paint-order: stroke; stroke: var(--vscode-editor-background); stroke-width: 4px; stroke-linejoin: round; }
-.start-label { fill: var(--vscode-descriptionForeground); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
+/* ---- the graph study (2026-12-26): EDGEfactory's graph paper and blocks (its media/canvas.css). A block's
+   width, its title bar's height and a port's row are also in src/core/storyboard.ts: change both. */
+.viewport {
+  --minor: color-mix(in srgb, var(--vscode-foreground) 5%, transparent);
+  --major: color-mix(in srgb, var(--vscode-foreground) 11%, transparent);
+  --grid: 16px; --x: 0px; --y: 0px;
+  background-image:
+    linear-gradient(to right, var(--major) 1px, transparent 1px), linear-gradient(to bottom, var(--major) 1px, transparent 1px),
+    linear-gradient(to right, var(--minor) 1px, transparent 1px), linear-gradient(to bottom, var(--minor) 1px, transparent 1px);
+  background-size: calc(var(--grid) * 5) calc(var(--grid) * 5), calc(var(--grid) * 5) calc(var(--grid) * 5), var(--grid) var(--grid), var(--grid) var(--grid);
+  background-position: var(--x) var(--y);
+}
+.viewport.far { --minor: transparent; }
+.viewport.moving, .viewport.moving * { cursor: move; }
+.viewport.wiring, .viewport.wiring * { cursor: crosshair; }
+.board > svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.card .gear svg { display: block; }
+.wire { fill: none; stroke: var(--vscode-descriptionForeground); stroke-width: 2; }
+.wire.option, .wire.exit { stroke: var(--vscode-textLink-foreground); }
+.wire.option.main { stroke: var(--edge-accent, #fcee0a); }
+.wire.exit { stroke-dasharray: 6 4; }
+.wire.loose { stroke: var(--edge-focus, #19f3ff); stroke-dasharray: 5 4; }
+.start-label { position: absolute; color: var(--vscode-descriptionForeground); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
 
-.card { position: absolute; box-sizing: border-box; padding: .5em .7em; background: var(--vscode-editorWidget-background); border: 1px solid var(--vscode-panel-border); border-top: 3px solid var(--vscode-textLink-foreground); cursor: pointer; overflow: hidden; display: flex; flex-direction: column; gap: .2em; }
-.card:hover { border-color: var(--vscode-focusBorder); }
-.card.selected { outline: 2px solid var(--vscode-focusBorder); }
-.card.ending { border-top-color: #8ac926; }
-.card.failed { border-top-color: #c94f6d; }
-.card.unreached { opacity: .65; border-style: dashed; }
-.card .name { font-family: var(--vscode-editor-font-family); font-size: .8em; color: var(--vscode-descriptionForeground); }
-.card .title { font-weight: 600; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.card .meta { font-size: .85em; color: var(--vscode-descriptionForeground); margin-top: auto; display: flex; gap: .5em; flex-wrap: wrap; }
+/* The EDGE shape, as REDnode's windows and EDGEfactory's blocks: the corner over the right cut, and the one
+   under the left. Drawn behind the block (a rim, the face on it), since cutting the block would cut its ports. */
+.card { position: absolute; box-sizing: border-box; isolation: isolate; cursor: default; display: flex; flex-direction: column; font-size: 12px;
+  --cut: 12px; --rim: var(--vscode-editorWidget-border, var(--vscode-panel-border)); --thick: 1px; --face: var(--vscode-editorWidget-background); }
+.card::before, .card::after { content: ""; position: absolute; z-index: -1; clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut))); }
+.card::before { inset: calc(-1 * var(--thick)); background: var(--rim); }
+.card::after { inset: 0; background: var(--face); }
+.card:hover { --rim: color-mix(in srgb, var(--edge-accent, #fcee0a) 55%, var(--vscode-panel-border)); }
+.card.fit { --rim: var(--edge-focus, #19f3ff); --thick: 2px; }
+.card.selected { --rim: var(--edge-accent, #fcee0a); --thick: 2px; }
+.card.ending { --rim: #5dffa1; }
+.card.failed { --rim: #ff2a52; }
+.card.ending.selected, .card.failed.selected { --thick: 2px; }
+.card.unreached { opacity: .6; }
+.card > header { flex: none; height: 32px; display: flex; align-items: center; gap: 6px; padding: 0 10px 0 12px; cursor: move; position: relative;
+  clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, 0 100%); background: color-mix(in srgb, var(--vscode-foreground) 6%, transparent); }
+.card.selected > header { background: var(--edge-accent, #fcee0a); color: var(--vscode-editor-background); }
+.card > header::before { content: ""; flex: none; width: 7px; height: 7px; background: var(--edge-accent, #fcee0a); }
+.card.selected > header::before { background: currentColor; }
+.card .title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; font-size: 13px; }
+.card .gear { display: flex; padding: 2px 4px; background: transparent; color: var(--vscode-descriptionForeground); }
+.card.selected .gear { color: inherit; }
+.card .info { flex: none; height: 22px; line-height: 22px; padding: 0 12px; color: var(--vscode-descriptionForeground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card .info code { font-size: 11px; }
+.card .badges { display: flex; gap: .5em; align-items: center; }
+/* Ways in and out: one port in at the title bar's left, a port per way out down the right edge. */
+.card i.in, .out i { position: absolute; width: 12px; height: 12px; border: 2px solid var(--vscode-descriptionForeground); background: var(--vscode-editor-background); border-radius: 50%; box-sizing: border-box; }
+.card i.in { left: -6px; top: 10px; z-index: 1; border-color: var(--vscode-textLink-foreground); background: var(--vscode-textLink-foreground); }
+.card.unreached i.in { background: var(--vscode-editor-background); }
+.out { position: relative; height: 24px; line-height: 24px; padding: 0 16px 0 12px; text-align: right; white-space: nowrap; overflow: visible; cursor: crosshair; }
+.out span { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: top; }
+.out i { right: -6px; top: 6px; }
+.out.option, .out.exit { color: var(--vscode-textLink-foreground); }
+.out.option i, .out.exit i { border-color: var(--vscode-textLink-foreground); }
+.out.main { color: var(--edge-accent, #fcee0a); }
+.out.main i { border-color: var(--edge-accent, #fcee0a); }
+.out.then { color: var(--vscode-descriptionForeground); font-style: italic; }
+.out.wired i { background: currentColor; border-color: currentColor; }
+.out:not(.wired) span { opacity: .75; }
+.out:hover i { box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 40%, transparent); }
 .badge { font-size: .8em; padding: 0 .4em; border-radius: 2px; background: var(--vscode-badge-background); color: var(--vscode-badge-foreground); }
+
 .badge.ok { background: #8ac92633; color: inherit; } .badge.fail { background: #c94f6d33; color: inherit; } .badge.todo { background: #c9a22733; color: inherit; }
 
 .beat { margin-top: .4em; }

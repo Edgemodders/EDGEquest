@@ -92,12 +92,12 @@ The same in every EDGE tool; the full rules are in EDGEweb's `CLAUDE.md` (2ecd7b
 |---|---|
 | Filter narrows the rows in place; Search lands its hits in the view | Game Quests has both, Project a Filter |
 | One Clear button, `$(clear-all)`, directly right of the funnel: the first press clears the filter, the next the search | Built (05ea75d, c65fc4d) |
-| The funnel is filled while a filter is on: `$(filter-filled)`, else `$(filter)` | **Not built yet**: both views always show `$(filter)` |
-| A row folded by hand while filtering or searching stays folded, through changed words and Clear, until a new filter after a Clear finds something inside it; the fold is written to the row's own state too. REDcode's `extensions/redcode/src/openRows.ts` (1d6be04) does it | **Not built yet**: `folderOpened` (questTree.ts) and `rowOpened` (projectTree.ts) ignore folds made under a filter or search |
+| The funnel is filled while a filter is on: `$(filter-filled)`, else `$(filter)` | Built 2026-12-28 on `study/storyboard-graph` (a second command per funnel, `edgequest.filterOn`, `edgequest.filterProjectOn`, hidden from the palette); test row "Filled icons and folded rows" |
+| A row folded by hand while filtering or searching stays folded, through changed words and Clear, until a new filter after a Clear finds something inside it; the fold is written to the row's own state too. REDcode's `extensions/redcode/src/openRows.ts` (1d6be04) does it | Built 2026-12-28 on `study/storyboard-graph`: `core/openRows.ts` for Game Quests, a map with the same rule in projectTree.ts (its rows start differently); unit-checked |
 | The filter's and search's full state on a line above the rows (`view.message`), a short word in the header where there is room | Built (`core/viewFilter.ts`, header "search · filter") |
 | A short view may leave the Filter out where it is clutter, if this file says so | None left out |
 | A box that narrows rows on a tool's page is called a Filter | No page has one; the pickers' "Search:" boxes choose an item |
 
-Build the two missing rules with the next change to the views, with a test row in `docs/testing.md`.
+Both rules are built on the branch with a test row in `docs/testing.md` ("Filled icons and folded rows in the views"); they reach `main` with the branch.
 
 **Scripts and folders:** a script never clears a folder it did not make. The game folder, its October copy and EDGEdeck's library are read-only for scripts (after the game folder was emptied by another session's script on 2026-12-20).

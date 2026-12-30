@@ -40,7 +40,12 @@ Reading a quest you know is the quickest way to learn how the game builds quests
 
 The template already plays: its objective sends V to the apartment door in Megabuilding H10, and when V gets there a short scene plays with a choice that leads to one of two endings.
 
-**On the Storyboard**, each card is a beat, titled with its journal objective. Arrows show where each choice leads. Click a card for its page:
+**On the Storyboard**, each beat is a block on graph paper, titled with its journal objective. Down its right edge is a port for each way out: each option of its scenes, and **then**, what follows the beat. Wires go from each port to the beat it leads to.
+- **Drag a port** onto another beat to send that way out there, or onto the paper to take its wire out.
+- **Drag a block** by its title bar to move it. Its place is kept in the project; **Layout** lays the board out afresh.
+- **Double-click a block**, or press the settings button on its title bar, for the beat's page below the board. The button in the middle of the line between them hides and shows the page; **To Tab** puts it in a tab of its own, which follows the beat you pick on the board.
+
+On a beat's page:
 - change a line's words or an option's text in place;
 - add lines, choices, sounds and steps with the add rows and **+ Step**;
 - send a choice to another beat, and make an option yellow or white, or give it a lifepath, an attribute check or a payment;
@@ -57,6 +62,16 @@ Every change goes into the story file. **Open YAML** shows the text, which you c
 3. The quest's objective shows in the journal. Follow its marker.
 
 To change it, edit the story, save, pack and install again, and load the save again. If something does not work, **EDGEquest: Check Quest Mod...** on the project names what is wrong, and **EDGEquest: Show Log** shows what EDGEquest did.
+
+## Keep a quest in the Library
+
+The **Library** view, below Project, shows the quests in the EDGE Library: one folder of your own that every EDGE tool shares, for the work you keep, and the way to share quests with other modders.
+
+- **Set Up the Library** in the view, the first time, picks its folder (`Documents\EDGE Library` is offered). If another EDGE tool set it up already, EDGEquest uses the same one.
+- **Add to Project**, beside a quest, copies its story file and voice takes into the open project, where saving makes it. Projects keep their own copy.
+- A quest you took from the Library says **newer in the Library** in the Project view when the Library's copy has changed since; **Refresh from Library** takes the new version.
+- A click on a Library quest opens its Storyboard. A change saved there raises its version. Its game files are made only in a project.
+- **Add to Library**, to keep a project's quest there, comes once the Library's shared rules have a quest kind (asked of EDGEbuilder, [#20](https://github.com/Edgemodders/EDGEbuilder/issues/20)).
 
 ## Good to know
 

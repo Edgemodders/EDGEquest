@@ -2,6 +2,7 @@
 // beat, titled with its journal objective; an arrow is the beat that follows, or the beat a choice goes
 // to, labelled with that choice. The VS Code Storyboard draws this; quest_describe gives it in words.
 
+import * as fs from "fs";
 import * as path from "path";
 import { DefaultRetry, alwaysGoes, mainOption, optionItemsPath, optionTag, readStory, storyChecklist, type Beat, type SceneItem, type SceneSpec, type Story, type StoryStep } from "./story";
 import type { ChecklistItem } from "./checklist";
@@ -106,7 +107,21 @@ export function storyboardMarkdown(story: Story, board = storyboard(story)): str
 
 // ---- the Storyboard's model ----------------------------------------------------------------------
 
-const CardW = 230, CardH = 104, GapX = 130, GapY = 28, Pad = 24;
+// The block's sizes; media/storyboard.css draws the same (the title bar, a line of words, a port's row).
+const CardW = 240, CardH = 104, GapX = 120, GapY = 32, Pad = 32;
+const TitleH = 32, InfoH = 22, PortH = 24, FootH = 10;
+
+/** A way out of a beat, drawn as a port on its block's right edge: what follows it, a choice's option or a
+ *  copied scene's exit. `to` is the beat it goes to; a port without one is not wired. */
+export interface BoardOut {
+  kind: "then" | "option" | "exit";
+  label: string;
+  to?: string;
+  /** The option's path in the story file (setChoiceGo), and whether it is yellow. */
+  option?: Path; main?: boolean;
+  /** The copied scene and its exit (setExit). */
+  scene?: string; exit?: string;
+}
 
 type Path = (string | number)[];
 /** Where a row sits for editing: its list's path in the story file, its place there, whether it can move. */
@@ -141,7 +156,11 @@ export interface BoardModel {
   description?: string;
   problems: { line?: number; at: string; message: string }[];
   usesSteps: boolean;
-  board?: Board & { pos: Record<string, { x: number; y: number }>; width: number; height: number; cardW: number; cardH: number };
+  board?: Board & {
+    pos: Record<string, { x: number; y: number }>; width: number; height: number; cardW: number; cardH: number;
+    /** Each block's ports and height (the graph study, 2026-12-26). */
+    outs: Record<string, BoardOut[]>; heights: Record<string, number>;
+  };
   beats: Record<string, {
     name: string; objective: string; marker?: string;
     /** The beat that follows when no choice says otherwise; `follows` is the next in the list, the default. */
@@ -161,14 +180,16 @@ export interface BoardModel {
 /** Cards in columns: a beat sits one column right of the furthest beat earlier in the list that leads to it.
  *  In a column, a card sits level with the beats that lead to it, and the beats one choice leads to sit
  *  together in the choice's order, centred on it; cards that would overlap push each other apart evenly. */
-function layOut(story: Story, board: Board): NonNullable<BoardModel["board"]> {
+function layOut(story: Story, board: Board, outs: Record<string, BoardOut[]>, heights: Record<string, number>): NonNullable<BoardModel["board"]> {
   const order = story.beats.map((b) => b.name);
   const col: Record<string, number> = {};
   order.forEach((name, i) => {
     const from = board.arrows.filter((a) => a.to === name && order.indexOf(a.from) < i && order.indexOf(a.from) >= 0).map((a) => col[a.from]);
     col[name] = from.length ? Math.max(...from) + 1 : i === 0 ? 0 : col[order[i - 1]] + 1;
   });
-  const cols = Math.max(0, ...Object.values(col)) + 1, Slot = CardH + GapY;
+  // Blocks differ in height by their ports; each takes the tallest one's slot, so the runs below stay even.
+  const tallest = Math.max(CardH, ...Object.values(heights));
+  const cols = Math.max(0, ...Object.values(col)) + 1, Slot = tallest + GapY;
   // Arrows into a card from columns to its left, with their place in the board's arrows (a beat's choices in
   // their order, then the beat that follows it), which keeps the beats one choice leads to in its order.
   const into = (name: string) => board.arrows.flatMap((a, k) => (a.to === name && col[a.from] < col[name] ? [{ from: a.from, k }] : []));
@@ -196,8 +217,9 @@ function layOut(story: Story, board: Board): NonNullable<BoardModel["board"]> {
   }
   const top = Math.min(...order.map((n) => y[n])), bottom = Math.max(...order.map((n) => y[n])) - top;
   const pos: Record<string, { x: number; y: number }> = {};
+  // Laid out exactly (a beat centred on the ones it leads to); a block moved by hand snaps to the paper's grid.
   for (const n of order) pos[n] = { x: Pad + col[n] * (CardW + GapX), y: Pad + 18 + y[n] - top };
-  return { ...board, pos, width: Pad * 2 + cols * CardW + (cols - 1) * GapX, height: Pad * 2 + 18 + bottom + CardH + 60, cardW: CardW, cardH: CardH };
+  return { ...board, pos, width: Pad * 2 + cols * CardW + (cols - 1) * GapX, height: Pad * 2 + 18 + bottom + tallest + 60, cardW: CardW, cardH: tallest, outs, heights };
 }
 
 function sceneRows(story: Story, name: string, record: ReturnType<typeof readVoiceRecord>): { rows: BoardRow[]; lines: number } {
@@ -250,6 +272,42 @@ function copyModel(spec: SceneSpec, info?: CopiedScene): NonNullable<BoardModel[
   };
 }
 
+// ---- blocks moved by hand ------------------------------------------------------------------------
+// Kept in the project, out of the story file, so the story stays the story (the owner, 2026-12-26):
+// .edgequest/<id>.board.json, { "format": 1, "places": { "<beat>": { "x": 0, "y": 0 } } }. A beat with no
+// place, such as a new one, takes the automatic layout's; Layout forgets them all.
+
+type Places = Record<string, { x: number; y: number }>;
+export const boardPlacesFile = (project: string, id: string): string => path.join(project, ".edgequest", `${id}.board.json`);
+
+export function readBoardPlaces(project: string, id: string): Places {
+  try {
+    const j = JSON.parse(fs.readFileSync(boardPlacesFile(project, id), "utf8"));
+    const out: Places = {};
+    if (j?.format === 1 && j.places && typeof j.places === "object")
+      for (const [beat, p] of Object.entries(j.places as Record<string, { x?: unknown; y?: unknown }>))
+        if (Number.isFinite(p?.x) && Number.isFinite(p?.y)) out[beat] = { x: p.x as number, y: p.y as number };
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+/** Keeps a block's place, or forgets it with no place given. */
+export function placeBlock(project: string, id: string, beat: string, at?: { x: number; y: number }): void {
+  const places = readBoardPlaces(project, id);
+  if (at) places[beat] = { x: Math.round(at.x), y: Math.round(at.y) };
+  else delete places[beat];
+  const file = boardPlacesFile(project, id);
+  if (!Object.keys(places).length) return forgetBoardPlaces(project, id);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify({ format: 1, places }, null, 2) + "\n");
+}
+
+export function forgetBoardPlaces(project: string, id: string): void {
+  fs.rmSync(boardPlacesFile(project, id), { force: true });
+}
+
 /** The Storyboard's model of a story file's text; `file` places it in its project, for EDGEwave's record. */
 export function boardModel(text: string, file: string): BoardModel {
   const read = readStory(text);
@@ -279,5 +337,24 @@ export function boardModel(text: string, file: string): BoardModel {
       }),
     };
   });
-  return { ...base, title: story.title, id: story.id, description: story.description, board: layOut(story, board), beats, beatNames: story.beats.map((b) => ({ name: b.name, objective: b.objective })), voiced: !!record };
+  // Each block's ports: every option of its scenes (wired when it has a go:), a copied scene's exits, and
+  // what follows the beat unless a scene always leaves it or the quest ends there.
+  const outs: Record<string, BoardOut[]> = {}, heights: Record<string, number> = {};
+  for (const card of board.cards) {
+    const b = beats[card.beat], beat = story.beats.find((x) => x.name === card.beat)!;
+    const list: BoardOut[] = [];
+    for (const s of b.scenes) {
+      if (s.copy) for (const x of s.copy.exits) list.push({ kind: "exit", label: `exit ${x.name}`, to: x.beat, scene: s.name, exit: x.name });
+      for (const r of s.rows) if (r.kind === "option") list.push({ kind: "option", label: r.text, to: r.go, option: r.path, main: r.main });
+    }
+    const cut = beat.steps.some((s) => s.kind === "scene" && alwaysGoes(story.scenes.get(s.scene)?.items ?? []));
+    if (!card.ending && !cut) list.push({ kind: "then", label: "then", to: b.next });
+    outs[card.beat] = list;
+    const badges = !!(card.ending || card.open || card.unreached);
+    heights[card.beat] = TitleH + InfoH + (badges ? InfoH : 0) + PortH * list.length + FootH;
+  }
+  // Blocks moved by hand stand where they were left; the rest where the layout puts them.
+  const laid = layOut(story, board, outs, heights);
+  for (const [beat, at] of Object.entries(readBoardPlaces(project, story.id))) if (laid.pos[beat]) laid.pos[beat] = at;
+  return { ...base, title: story.title, id: story.id, description: story.description, board: laid, beats, beatNames: story.beats.map((b) => ({ name: b.name, objective: b.objective })), voiced: !!record };
 }

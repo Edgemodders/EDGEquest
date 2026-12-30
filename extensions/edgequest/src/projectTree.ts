@@ -7,7 +7,7 @@ import * as os from "os";
 import * as path from "path";
 import * as vscode from "vscode";
 import * as fs from "fs";
-import { filterWords, matchesFilter, viewState, isProject, madeFilesOf, readStory, storyboard, storyChecklist, storyFilesIn, storyTemplate, beatNameFor, type ChecklistItem } from "./core";
+import { newerInLibrary, type LibraryQuest, filterWords, matchesFilter, viewState, isProject, madeFilesOf, readStory, storyboard, storyChecklist, storyFilesIn, storyTemplate, beatNameFor, type ChecklistItem } from "./core";
 
 type Node =
   | { kind: "project"; dir: string }
@@ -43,23 +43,32 @@ export class ProjectTree implements vscode.TreeDataProvider<Node>, vscode.Dispos
 
   constructor(private readonly redcodeProject: () => string | undefined) {}
 
+  /** The EDGE Library's quests, for "newer in the Library" on quests taken from it; set by the Library view. */
+  libraryItems: () => LibraryQuest[] = () => [];
+
   // ---- Filter: narrows the quests, beats, checklist items and made files in place, by their names ----------
   private filter = "";
-  /** The rows open while no filter narrows the view, kept here: VS Code forgets a row's state once a filter has
-   *  hidden it, so clearing gives each its state back. */
+  /** The rows' own state, kept here: VS Code forgets a row's state once a filter has hidden it, so clearing gives
+   *  each its state back. A row with no entry takes its own default (a project and a checklist with work left
+   *  open, the rest closed), so this view keeps a map rather than core/openRows.ts, whose rows all start alike. */
   private readonly openRows = new Map<string, boolean>();
+  /** What the modder opened and folded since the filter came on (the EDGE rule, 2026-12-25): a row folded under it
+   *  stays folded through new words and after Clear, until a new filter after a Clear finds something in it. */
+  private byHand: Map<string, boolean> | undefined;
   private key(n: Node): string {
     return `${n.kind}:${"file" in n ? n.file : "dir" in n ? n.dir : ""}${n.kind === "beat" ? `:${n.name}` : ""}`;
   }
-  /** From the view's onDidExpandElement and onDidCollapseElement. */
+  /** From the view's onDidExpandElement and onDidCollapseElement: noted under the filter, and as the row's own state. */
   rowOpened(n: Node, open: boolean): void {
-    if (!this.filter) this.openRows.set(this.key(n), open);
+    this.byHand?.set(this.key(n), open);
+    this.openRows.set(this.key(n), open);
   }
   /** Tells the view what narrows it and what to say when it is empty. */
   onState: (s: { description?: string; empty?: string; message?: string; filtering: boolean }) => void = () => undefined;
   get filterText(): string { return this.filter; }
   setFilter(filter: string): void {
     this.filter = filter.trim();
+    this.byHand = this.filter ? (this.byHand ?? new Map()) : undefined;
     this.refresh();
   }
   /** A row's own words: its name, what it says beside it, and the file it stands for. */
@@ -165,7 +174,8 @@ export class ProjectTree implements vscode.TreeDataProvider<Node>, vscode.Dispos
     // A filter opens the rows on the way to its matches.
     if (t.collapsibleState === vscode.TreeItemCollapsibleState.None) return t;
     if (this.filter) {
-      t.collapsibleState = vscode.TreeItemCollapsibleState.Expanded;
+      // Open on the way to the matches, unless folded by hand under this filter.
+      t.collapsibleState = this.byHand?.get(this.key(node)) === false ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.Expanded;
       t.id = `filter:${this.filter}:${this.key(node)}`;
     } else {
       const open = this.openRows.get(this.key(node));
@@ -195,10 +205,12 @@ export class ProjectTree implements vscode.TreeDataProvider<Node>, vscode.Dispos
           desc = read.story ? (left ? `${left} to do` : "nothing to do") : `${read.problems.length} problem${read.problems.length === 1 ? "" : "s"}`;
         } catch { /* unreadable: shown by name */ }
         const t = new vscode.TreeItem(title, vscode.TreeItemCollapsibleState.Collapsed);
-        t.description = desc;
+        // A quest taken from the EDGE Library, when the Library has a newer version since.
+        const newer = newerInLibrary(path.dirname(node.file), node.file, this.libraryItems());
+        t.description = newer ? `${desc} · newer in the Library (v${newer.item.asset.version})` : desc;
         t.tooltip = node.file;
         t.iconPath = new vscode.ThemeIcon("book");
-        t.contextValue = "story";
+        t.contextValue = newer ? "storyNewer" : "story";
         t.resourceUri = vscode.Uri.file(node.file);
         t.command = open(node.file);
         return t;

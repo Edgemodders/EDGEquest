@@ -277,6 +277,24 @@ try {
       arrowsOf(thenFollow) === "a>b:One,a>b,b>c" && !/next:|done/.test(thenFollow.split("scenes:")[0].split("b:")[1]) && bp.b.y < bp.c.y && bp.a.y === (bp.b.y + bp.c.y) / 2 && bp.b.x === bp.c.x,
       "a beat added at the end is not followed onto; Then sets another beat, an ending or the next in the list; a choice's beats sit together beside it",
       `${arrowsOf(withC)} | ${arrowsOf(thenC)} | ${arrowsOf(thenFollow)} | a ${bp.a.y}, b ${bp.b.y}, c ${bp.c.y}`);
+    // The graph study (2026-12-26): a block's ports are its ways out, each with what the beat page's pickers edit.
+    const sentBoard = core.boardModel(sent, storyFile).board;
+    const portsOf = (b) => sentBoard.outs[b].map((o) => `${o.kind}:${o.label}>${o.to ?? "-"}`).join();
+    // b got next: none when c was added, so its port is not wired; a has a "to do" badge row under its words.
+    check(portsOf("a") === "option:One>b,option:Two>c" && portsOf("b") === "then:then>-" && portsOf("c") === "then:then>-" &&
+      JSON.stringify(sentBoard.outs.a[1].option) === '["scenes","s",0,"choice","Two"]' && sentBoard.heights.a === 32 + 22 + 22 + 2 * 24 + 10,
+      "the Storyboard's blocks: a port per option, then what follows unless every option leaves, each with its edit's path", `${portsOf("a")} | ${portsOf("b")} | ${portsOf("c")} | ${sentBoard.heights.a}`);
+    // Blocks moved by hand keep their places in the project's .edgequest/<id>.board.json; Layout forgets them.
+    const laidC = core.boardModel(sent, storyFile).board.pos.c;
+    core.placeBlock(proj, "branch", "b", { x: 640.4, y: 96 });
+    core.placeBlock(proj, "branch", "gone", { x: 1, y: 1 });
+    const placed = core.boardModel(sent, storyFile).board.pos;
+    const kept = JSON.parse(fs.readFileSync(core.boardPlacesFile(proj, "branch"), "utf8"));
+    core.forgetBoardPlaces(proj, "branch");
+    const forgot = core.boardModel(sent, storyFile).board.pos;
+    check(placed.b.x === 640 && placed.b.y === 96 && placed.c.x === laidC.x && !placed.gone && kept.format === 1 && kept.places.b.x === 640 &&
+      !fs.existsSync(core.boardPlacesFile(proj, "branch")) && forgot.b.x !== 640,
+      "a block moved by hand keeps its place in the project, a beat that is gone is passed over, Layout forgets them", JSON.stringify({ placed: placed.b, kept }));
     const conv = core.readStory(core.convertToBeats("quest: Old\nid: old\nauthor: me\nsteps:\n  - objective: One   # first\n  - wait: 1\n  - objective: Two\n  - done\n"));
     check(conv.story?.beats.map((b) => `${b.name}:${b.steps.length}`).join() === "01:1,02:1", "Convert to beats turns a steps: list into beats", conv.problems.map((x) => x.message).join("; "));
     const kindProblems = core.readStory("quest: K\nid: k\nauthor: me\nbeats:\n  a: { objective: A, steps: [ { scene: s } ] }\nscenes:\n  s:\n    - choice:\n        One: { lifepath: corpo, pay: 5 }\n        Two: { check: { luck: hard } }\n        Three: { main: maybe, colour: red }\n").problems.map((x) => x.message);
@@ -504,6 +522,77 @@ check(/madeWatchGlob = "source\/\{archive,resources\}\/\*\*"/.test(tree) && /mad
     check(one.warnings.length === 1 && /slot_05\.scene" has no lines: it plays nothing for 3000 ms/.test(one.warnings[0]), "one placeholder keeps its own warning", one.warnings.join(" | "));
   } finally {
     fs.rmSync(out, { recursive: true, force: true });
+  }
+}
+
+// Folded stays folded (the EDGE rule of 2026-12-25, core/openRows.ts): a folder folded by hand under a filter stays
+// folded through new words and after Clear; one the filter opened by itself goes back to how the modder had it.
+{
+  const rows = new core.OpenRows();
+  rows.note("a", true); // opened by hand, nothing narrowing
+  rows.narrow(true); // a filter comes on
+  const firstWords = [rows.isOpenNarrowed("a", true), rows.isOpenNarrowed("b", true)];
+  rows.note("a", false); // folded under the filter
+  rows.narrow(true); // new words
+  const newWords = [rows.isOpenNarrowed("a", true), rows.isOpenNarrowed("b", true)];
+  rows.narrow(false); // Clear
+  const cleared = [rows.isOpen("a"), rows.isOpen("b")];
+  rows.narrow(true); // a new filter after the Clear
+  const again = rows.isOpenNarrowed("a", true);
+  check(JSON.stringify([firstWords, newWords, cleared, again]) === JSON.stringify([[true, true], [false, true], [false, false], true]),
+    "a folder folded under a filter stays folded through new words and Clear, until a new filter finds something in it", JSON.stringify([firstWords, newWords, cleared, again]));
+}
+
+// The EDGE Library for quests (2026-12-26): a quest item read from the shared root, taken into a project with
+// the came-from note other tools' entries share, "newer in the Library" after a change, and Add to Library
+// waiting on the `quest` kind (EDGEbuilder #20). All in a scratch folder, with EDGE_LIBRARY_CONFIG.
+{
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "edgequest-library-"));
+  const keptConfig = process.env.EDGE_LIBRARY_CONFIG;
+  process.env.EDGE_LIBRARY_CONFIG = path.join(scratch, "library.json");
+  try {
+    fs.writeFileSync(process.env.EDGE_LIBRARY_CONFIG, JSON.stringify({ root: "", other: "kept" }));
+    const root = core.setLibraryRoot(path.join(scratch, "EDGE Library"));
+    const config = JSON.parse(fs.readFileSync(process.env.EDGE_LIBRARY_CONFIG, "utf8"));
+    // An item as the shared rules have it, written by hand while Add to Library waits on the kind.
+    const story = "quest: Lost Shard\nid: eq_lost\nauthor: me\nbeats:\n  a: { objective: A, steps: [ done ] }\n";
+    const itemDir = path.join(root, "Quests", "Templates", "lost_shard.quest.asset");
+    fs.mkdirSync(path.join(itemDir, "source", "raw", "edgewave", "voice", "eq_lost"), { recursive: true });
+    fs.writeFileSync(path.join(itemDir, "eq_lost.quest.yaml"), story);
+    fs.writeFileSync(path.join(itemDir, "source", "raw", "edgewave", "voice", "eq_lost", "voice.json"), "{}");
+    fs.writeFileSync(path.join(itemDir, "asset.json"), JSON.stringify({ format: 1, id: "abc123", name: "Lost Shard", kind: "quest", main: "eq_lost.quest.yaml", version: 2, quest: "eq_lost" }));
+    fs.mkdirSync(path.join(root, "Props", "drum.prop.asset"), { recursive: true }); // another tool's: passed over
+    const quests = core.libraryQuests(root);
+    check(config.other === "kept" && core.libraryRoot() === root && quests.length === 1 && quests[0].place === "Quests/Templates" && quests[0].asset.version === 2 && core.libraryFolders(root).join() === "Props,Quests,Quests/Templates",
+      "the Library's quests are read from the shared root, other tools' items and the file's other fields left alone", JSON.stringify(quests.map((q) => q.place)));
+    // Into a project: the story file at its top, the takes beside, the note beside another tool's entry.
+    const proj = path.join(scratch, "proj");
+    fs.mkdirSync(path.join(proj, "source"), { recursive: true });
+    fs.writeFileSync(path.join(proj, "source", "library.json"), JSON.stringify({ format: 1, items: [{ id: "x", kind: "prop", by: "edgefab", files: ["source/archive/a.ent"] }] }));
+    const files = core.addQuestToProject(root, quests[0], proj);
+    const note = JSON.parse(fs.readFileSync(path.join(proj, "source", "library.json"), "utf8"));
+    let there = "";
+    try { core.addQuestToProject(root, quests[0], proj); } catch (e) { there = e instanceof core.QuestThereError ? "there" : String(e); }
+    const storyInProject = path.join(proj, "eq_lost.quest.yaml");
+    const ours = note.items.find((i) => i.by === "edgequest");
+    check(files.length === 2 && fs.existsSync(storyInProject) && fs.existsSync(path.join(proj, "source", "raw", "edgewave", "voice", "eq_lost", "voice.json")) &&
+      note.items.length === 2 && ours.kind === "quest" && ours.id === "abc123" && ours.version === 2 && ours.path === "Quests/Templates/lost_shard.quest.asset" && ours.files[0] === "eq_lost.quest.yaml" && there === "there",
+      "Add to Project copies the story file and its takes, notes them in source/library.json beside other tools' entries, and asks before replacing", JSON.stringify(note));
+    // A change saved in the Library raises its version: the project's quest is then newer in the Library.
+    const before = core.newerInLibrary(proj, storyInProject, core.libraryQuests(root));
+    core.raiseVersion(quests[0]);
+    const after = core.newerInLibrary(proj, storyInProject, core.libraryQuests(root));
+    core.addQuestToProject(root, core.libraryQuests(root)[0], proj, true);
+    const taken = core.newerInLibrary(proj, storyInProject, core.libraryQuests(root));
+    const found = core.itemOfFile(path.join(itemDir, "eq_lost.quest.yaml"), root);
+    check(!before && after?.item.asset.version === 3 && after.had === 2 && !taken && found?.asset.id === "abc123" && !core.itemOfFile(storyInProject, root),
+      "a Library quest changed since is newer in the Library, and refreshing takes it; a story file is known as the Library's copy", JSON.stringify({ after: after?.item.asset.version, had: after?.had }));
+    let waits = "";
+    try { core.addQuestToLibrary(root, storyInProject, "Quests"); } catch (e) { waits = String(e); }
+    check(core.QuestKindAgreed || /EDGEbuilder \(#20\)/.test(waits), "Add to Library waits on the Library's quest kind (EDGEbuilder #20)", waits);
+  } finally {
+    if (keptConfig === undefined) delete process.env.EDGE_LIBRARY_CONFIG; else process.env.EDGE_LIBRARY_CONFIG = keptConfig;
+    fs.rmSync(scratch, { recursive: true, force: true });
   }
 }
 

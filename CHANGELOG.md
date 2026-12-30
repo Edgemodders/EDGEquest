@@ -6,6 +6,11 @@ What changed in EDGEquest, newest first. Add a line under **Unreleased** in the 
 
 **New**
 
+- The Storyboard is graph paper with blocks, in the EDGE look: each beat a block titled with its objective, with a port on its right edge for each way out (every option of its scenes, yellow or white as in the game, a copied scene's exits, and **then**: what follows). Drag a port onto another beat to send that way out there, or onto the paper to take the wire out. Blocks can be moved by their title bar and snap to the grid; their places are kept in the project (`.edgequest/<id>.board.json`), and **Layout** lays the board out afresh.
+- The beat's page sits below the board, closed until a block's settings button or a double-click opens it. A button in the middle of the line between them hides and shows it, and **To Tab** puts it in a tab of its own, which can sit beside or below the Storyboard or go to its own window; the two follow each other's beat. Closing that tab puts the page back below the board.
+- **Hide** at the Storyboard's top right folds its header to one row, "Storyboard → " and the quest's name, for more room for the board; **Show** brings it back.
+- The **Library** view, below Project: quests kept in the EDGE Library, the folder every EDGE tool shares, ready to add to any project (**Add to Project**, with the quest's voice takes) and to share with other modders. A quest added to a project from there says when the Library has a newer version, with **Refresh from Library**. Assistants have `quest_library` and `quest_from_library`. **Add to Library** comes once the Library's rules have a quest kind (asked of EDGEbuilder, https://github.com/Edgemodders/EDGEbuilder/issues/20).
+
 - A book on the Project and Game Quests views and on the Storyboard's and quest pages' tabs opens the wiki page about what you are looking at, in a tab of the editor (https://github.com/Edgemodders/EDGEquest/issues/11).
 - **Open the EDGEquest Wiki**: a book in EDGEquest's side bar header opens the wiki's front page for EDGEquest in a tab of the editor (in the system browser where the editor has no browser of its own). It shows in EDGEkit from its next release, whose copy of EDGEquest comes from Open VSX; VS Code and the other stores get a copy without it, and the command is in the palette.
 - **Connect an Assistant (MCP)...** in the **...** menu of the Project and Game Quests views connects EDGEquest's server for assistants to Claude Code, copies the command or a JSON entry for another assistant, or shows the server file. The server now comes with the extension, and agents inside VS Code 1.101 or later see EDGEquest's tools without any setup.
@@ -20,6 +25,10 @@ What changed in EDGEquest, newest first. Add a line under **Unreleased** in the 
 - Speaking scenes for other tools: people REDnode spawned speak lines, the game's own or a mod's, with voice, subtitle and lips. Each person is found by a tag. EDGEquest writes the scene and, if asked, a quest phase that plays each scene when its fact is set and sets `<fact>_done` when it ends, which REDnode's `scenes.play` waits for. A speaker's lip sync set, face and animations can be copied from a game scene where the character speaks. A scene that would crash the game is refused with the reason, and nothing is written. Other extensions call it through EDGEquest's new API (`writeSpeakingFiles`, https://edgemodders.github.io/EDGEquest/api.html), and assistants through the MCP tool `quest_write_scene` (https://github.com/Edgemodders/EDGEquest/issues/12).
 
 **Changed**
+
+- Game Quests shows the moving line under its title while it reads the game and while it builds the quest index, as the other EDGE tools' views do.
+- While a search or a filter is on, its button is filled: the magnifier on Game Quests, the funnel on Game Quests and Project, as in the other EDGE tools.
+- A folder or row you fold while a search or a filter is on stays folded, through new words and after Clear, until a new filter finds something in it.
 
 - The MCP server's tools say whether they only read or write in your project, so assistants that go by that, such as Codex, run the reads without asking (https://github.com/Edgemodders/EDGEquest/issues/10).
 
