@@ -264,6 +264,43 @@ Across the sample, `resouresReferences` lists 342 cinematic sets, 71 gameplay se
 2. Read every scene only on request (EDGEdirector's, or a command), with the result kept in the cache? **Recommended: yes**, so the quest index's build stays as fast as it is.
 3. After the read side, does it ship with the release after 0.2.0? **Recommended: yes**: 0.2.0 is built and only waits on tests.
 
+## Show in Sector View (REDcode #35)
+
+**A draft, written 2026-12-30 at the owner's ask; not agreed.** Other tools can now draw their own places and areas in REDcode's 3D sector view ([REDcode #35](https://github.com/Edgemodders/REDcode/issues/35), stage P1, on REDcode's main d24fe5a, in the version after 0.10.20; [its API](https://edgemodders.github.io/REDcode/api.html#your-things-in-the-sector-view)). The tool hands over points and volumes in the game's world axes, REDcode draws them, and the tool hears what the modder clicks. EDGEquest's wish on #35, given on 2026-11-30, was trigger areas as volumes with their names, map markers as pins, and the camera centred on a NodeRef. This plan uses that to show where a quest happens.
+
+### What EDGEquest knows of a place now
+
+| Thing | In the quest index | Missing for the view |
+|---|---|---|
+| A map marker (a place's `marker:`, a journal path) | `places`: its world position, its node's NodeRef, its offset, and the trigger area the game's own quest waits in | Nothing: a pin at the position |
+| A trigger area (a place's `area:`, or the marker's own) | `areas`: its node's position and the prefabs a phase lists | Its shape (the node's `outline`: floor points and a height, local to the node, with the node's rotation and scale) and the quest sector it is in, which the index reads but does not keep. *Unverified:* whether game 2.5's cooked trigger areas keep `outline.points` or only its `buffer` |
+| A scene's `at:` and a sound's `on:` (NodeRefs) | Nothing | A position. REDcode's world index may give one later; left out of the first build |
+| Which sector to open | Nothing | REDbridge's `sector.find` (0.12.0 and later) lists the sectors whose box meets a box around a point, with their kind (`exterior`, `interior`, `quest`) and level. EDGEquest calls it through the bridge it already uses |
+
+### The plan
+
+| Part | Proposal |
+|---|---|
+| Where the button is | **Show in Sector View** beside a place on the beat page (the beat's marker and where V arrives), and on a game quest's page beside a step that shows a map pin or waits in a trigger area. Shown only when REDcode has `api.sectorView` |
+| What it opens | The most detailed sector that holds the place: `sector.find` with a small box around the marker's position, an `interior` sector first (V's apartment is inside a building), else an `exterior` one, level 0 first. Opened with `tool.open`, then `show` on the place with `select` |
+| What it draws | One overlay per story, titled "EDGEquest: <quest title>", in the HUD's yellow, with the checkbox REDcode gives it: each place's marker as a pin, labelled with the place's name and the objectives of the beats that show it, and its trigger area as a volume, labelled "V arrives here". For a game quest, its own markers and areas, by their journal paths and NodeRefs |
+| Clicks back | A click on one of EDGEquest's items opens that beat on the Storyboard, its page below the board (or the game quest's page at that step) |
+| Other sectors | While a story's Storyboard is open, its places are drawn in any sector view the modder opens whose box holds one (`onDidOpenView`), so they show in REDcode's own browsing too |
+| The index | Keeps each trigger area's sector and shape. The index's format grows, so it is built again once (minutes, as after a game update). First a probe on V's apartment area (`#mq000_tr_vs_apartment`) to see where 2.5 keeps the shape |
+| Without REDcode, or an older one | No button; nothing else changes. Each tool works alone |
+| MCP | `quest_places` (read only): for a story file or a game quest, each place's marker position, its trigger area's outline and height in world axes, and the sectors that hold it. The same data the view draws, so an assistant can say where a quest happens and pass it to REDcode's tools |
+| Not in the first build | A scene's `at:` and a sound's `on:` things (no position yet); placing or moving a place by dragging it in the view (REDcode's P3); several sectors in one view (its P2) |
+| Test | Unit: the overlay's items from a story and a small index, the sector chosen from a `sector.find` answer. Editor: by script (EDGEweb's runs) with REDcode's main. The owner's look: is the apartment door's pin and area where the quest happens? |
+
+Nothing new is needed from REDcode for this. A wish to post on #35 before REDcode's release: `open({ position })` or `open({ nodeRef })`, with REDcode finding the sector through its world index, so each tool does not call `sector.find` itself. It is not needed for the first build.
+
+### Questions for the owner
+
+1. First build: markers and trigger areas only, from the beat page and game quests' pages, with `quest_places` for assistants? **Recommended: yes**: they are what the index knows, and what a quest's arrival depends on.
+2. Which sector opens: the most detailed one that holds the place, interior first? **Recommended: yes**, with no list to pick from: one click, one view. REDcode's P2 brings the neighbours later.
+3. When: once REDcode releases the version after 0.10.20, in EDGEquest's release after 0.2.0? **Recommended: yes**: 0.2.0 is built and only waits on tests.
+4. Post the `open({ position })` wish on REDcode #35 now, as a note that nothing waits on it? **Recommended: yes**, before REDcode's release fixes the contract.
+
 ## Happenings
 
 Asked for by the owner on 2026-11-02: scripted moments in the city that may or may not belong to a quest, such as something that happens as V comes near. **Direction agreed the same day:** they are called happenings; EDGEquest makes them with its quest engine, and EDGEbuilder builds the stage. The rest of this section is a **proposal**, checked against the game's city scenes on game 2.5 ([formats](design/formats.html#city-scenes-how-the-game-stages-happenings-study-2026-11-02)).
