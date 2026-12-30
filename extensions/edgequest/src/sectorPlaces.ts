@@ -46,6 +46,8 @@ export class SectorPlaces implements vscode.Disposable {
   private subs: vscode.Disposable[] = [];
   /** What each of EDGEquest's overlays shows, by its id. */
   private readonly drawn = new Map<string, PlaceSource>();
+  /** The overlay of the last Show in Sector View: where it and another quest draw the same thing, a click goes here. */
+  private lastShown: string | undefined;
 
   constructor(private readonly host: SectorPlacesHost) {}
 
@@ -120,6 +122,7 @@ export class SectorPlaces implements vscode.Disposable {
         const view = await tool.open(sector.path);
         await view.setOverlay(set.id, { title: set.title, colour: PlaceColour, items: placeItems(set.places), visible: true });
         this.drawn.set(set.id, source);
+        this.lastShown = set.id;
         const item = `${place.id}#${place.marker ? "marker" : "area"}`;
         if (!(await view.show({ overlay: set.id, item, select: true }))) await view.show({ position: { x: at[0], y: at[1], z: at[2] }, radius: 15 });
         this.host.log(`Sector view: ${place.name} in ${sector.path}`);
@@ -154,11 +157,20 @@ export class SectorPlaces implements vscode.Disposable {
   /** A click on one of EDGEquest's items: back to its beat, or to the game quest's page. */
   private picked(thing: { kind: string; tool?: string; overlay?: string; item?: string } | null): void {
     if (!thing || thing.kind !== "item" || thing.tool !== this.host.extensionId || !thing.overlay || !thing.item) return;
-    const source = this.drawn.get(thing.overlay);
+    let source = this.drawn.get(thing.overlay);
     const which = placeOfItem(thing.item);
     if (!source || !which) return;
+    let place = this.placesOf(source)?.places.find((p) => p.id === which.place);
+    // A story and a game quest can draw the same area or pin, one over the other: the one last asked for wins
+    // (EDGEweb's run, 2026-12-30), not whichever REDcode finds first.
+    const keyOf = (p: QuestPlace | undefined) => (which.part === "area" ? p?.area?.ref : p?.marker?.journal);
+    const last = this.lastShown && this.lastShown !== thing.overlay ? this.drawn.get(this.lastShown) : undefined;
+    const twin = last && keyOf(place) ? this.placesOf(last)?.places.find((p) => keyOf(p) === keyOf(place)) : undefined;
+    if (last && twin) {
+      source = last;
+      place = twin;
+    }
     if ("game" in source) return this.host.openGame(source.game);
-    const place = this.placesOf(source)?.places.find((p) => p.id === which.place);
     this.host.openBeat(source.file, place?.beats[0]?.name);
   }
 }
