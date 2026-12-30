@@ -596,5 +596,8 @@ check(/madeWatchGlob = "source\/\{archive,resources\}\/\*\*"/.test(tree) && /mad
   }
 }
 
+// Connect an Assistant: its own file, ported from EDGEfx's tests.
+await (await import("./unit-connect.mjs")).connectChecks(core, check);
+
 console.log(failures ? `${failures} failed` : "all passed");
 process.exit(failures ? 1 : 0);

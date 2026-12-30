@@ -82,7 +82,16 @@ The **Library** view, below Project, shows the quests in the EDGE Library: one f
 
 ## For assistants
 
-[edgequest-mcp](https://www.npmjs.com/package/@edgemodders/edgequest-mcp) gives AI assistants such as Claude Code the same quest maker. With Claude Code:
+[edgequest-mcp](https://www.npmjs.com/package/@edgemodders/edgequest-mcp) gives AI assistants such as Claude Code the same quest maker. The server also comes with the extension: **Connect an Assistant (MCP)...** in the **...** menu of the Project or Game Quests view has a **Connect** row for each assistant it finds on your PC.
+
+| Assistant | What Connect does |
+|---|---|
+| Claude Code, Codex | Runs its own `mcp add` command, for every session, after taking away an older registration of EDGEquest's |
+| Claude Desktop, Gemini CLI, Cursor, Windsurf, OpenCode | Adds EDGEquest's entry to its settings file. A copy of the file as it was is kept beside it, and nothing else in it changes. Close Claude Desktop first. A file with comments in it is left alone, and you get the entry to paste |
+
+With the EDGE plugin for Claude Code, EDGEquest is connected already: the row says so and adds nothing, since a second registration would run every tool twice. Each assistant also has a row that copies its command or entry, and the list ends with a JSON entry for any other client and the server file. Agents in VS Code's own chat (1.101 or later, AI features on) see EDGEquest's tools with no setup.
+
+Without the extension, with Claude Code:
 
 ```
 claude mcp add edgequest -- npx -y @edgemodders/edgequest-mcp

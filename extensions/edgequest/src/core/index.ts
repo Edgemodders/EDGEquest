@@ -30,4 +30,5 @@ export * from "./write/journal";
 export * from "./write/texts";
 export * from "./write/wk";
 export * from "./write/speaking";
+export * as assistants from "./connect";
 export type * from "./types";

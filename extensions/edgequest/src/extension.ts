@@ -318,7 +318,8 @@ async function setGameFolder(): Promise<void> {
 export function activate(context: vscode.ExtensionContext): EDGEquestApi {
   output = vscode.window.createOutputChannel("EDGEquest");
   // The MCP server for assistants: at its fixed path, and seen by the editor's own agents where it has MCP support.
-  installServer(context.extensionPath, log);
+  // An F5 window leaves the file alone, so a development build never changes the server the modder's assistant runs.
+  if (context.extensionMode !== vscode.ExtensionMode.Development) installServer(context.extensionPath, log);
   context.subscriptions.push(...registerWithEditor(String(context.extension.packageJSON.version), log));
   tree = new QuestTree();
   view = vscode.window.createTreeView("edgequest.gameQuests", { treeDataProvider: tree, showCollapseAll: true });
@@ -390,7 +391,7 @@ export function activate(context: vscode.ExtensionContext): EDGEquestApi {
       const viewType = input instanceof vscode.TabInputCustom || input instanceof vscode.TabInputWebview ? input.viewType : undefined;
       return openWiki(WikiBase + wikiPageForTab(viewType, tab?.label));
     }),
-    vscode.commands.registerCommand("edgequest.connectAssistant", () => connectAssistant(context.extensionPath, output)),
+    vscode.commands.registerCommand("edgequest.connectAssistant", () => connectAssistant(context, output)),
     vscode.commands.registerCommand("edgequest.refresh", () => refresh()),
     vscode.commands.registerCommand("edgequest.rebuildIndex", () => refresh(true)),
     vscode.commands.registerCommand("edgequest.setGameFolder", setGameFolder),
