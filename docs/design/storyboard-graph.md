@@ -4,7 +4,7 @@ title: "Study: the Storyboard as a graph"
 
 # Study: the Storyboard as a graph
 
-The owner asked on 2026-12-26 for a short study, on a branch of its own (`study/storyboard-graph`): can the Storyboard take the general style and approach of EDGEfactory's canvas (graph paper, blocks that connect)? The owner's ideas to try: keep the board above and the beat's page below, with graph paper and draggable blocks; or a drawer for the page that slides up from below, with a settings button on each block; or only the paper and the block style, with the layout fixed as now.
+The owner asked on 2026-12-26 for a short study, on a branch of its own (`study/storyboard-graph`, merged into main on 2026-12-29 at the owner's word): can the Storyboard take the general style and approach of EDGEfactory's canvas (graph paper, blocks that connect)? The owner's ideas to try: keep the board above and the beat's page below, with graph paper and draggable blocks; or a drawer for the page that slides up from below, with a settings button on each block; or only the paper and the block style, with the layout fixed as now.
 
 All three are built on the branch and can be switched while the Storyboard is open (**Beat page** at the top right). This page says what was tried, what it looks like, and what the owner needs to decide. Nothing here is on `main`.
 
@@ -95,4 +95,4 @@ Asked for the same day and built on the branch: the button in the middle of the 
 
 ## Trying it
 
-Check out `study/storyboard-graph`, `npm install` and `npm run build`, then F5 (or **Developer: Restart Extension Host** if it already runs) and open a story file. The page script is read from disk but the extension from its build, so build after every checkout. The changes are in `media/storyboard.js`, `media/storyboard.css` and `src/core/storyboard.ts` (the ports and block heights in the model); `npm run unit` has a check for the ports.
+On main (the branch was merged on 2026-12-29): `npm install` and `npm run build`, then F5 (or **Developer: Restart Extension Host** if it already runs) and open a story file. The page script is read from disk but the extension from its build, so build after every checkout. The changes are in `media/storyboard.js`, `media/storyboard.css` and `src/core/storyboard.ts` (the ports and block heights in the model); `npm run unit` has a check for the ports.
