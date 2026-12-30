@@ -43,6 +43,7 @@ The server needs REDbridge.exe and the game folder. It looks for them in order: 
 | `quest_find` | Finds quests and phases by words: a title, a file name, a fact, a journal entry, a scene, a person or a place |
 | `quest_describe` | A `.quest` or `.questphase` in plain words: every step in reading order, with where it leads, and the facts, journal entries, scenes and phases it uses. Also a story file |
 | `quest_scene` | A `.scene` in plain words: who is in it, each line with its speaker and text, each choice with its options and where each leads |
+| `quest_places` | Where a quest happens: for a story file each place, for a game quest its map pins and trigger areas, with world positions, each area's outline and height, and the streaming sector to open to see it |
 | `quest_check` | Checks a quest mod's files against each other and the game, in plain words |
 | `quest_contacts` | Who can call V on the phone: the game's contacts, with the id a story's phone call names |
 | `quest_library` | The quests kept in the EDGE Library, the folder every EDGE tool shares, with their versions; with a project, which of its quests came from there and whether the Library's is newer |

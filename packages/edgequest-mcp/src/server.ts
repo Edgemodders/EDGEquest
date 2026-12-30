@@ -20,6 +20,7 @@ import {
   voiceArchiveDir, voiceFile, vscodeUserSettings, addBeat, beatNameFor, convertToBeats, deleteBeat, isProject, makeQuest, optionPath, renameObjective, setChoiceGo, setOption, setLineVoice, setPath, setThen,
   setTodoDone, storyTemplate, insertItem, moveItem, removeItem, addScene, setCall, addCopy, addStep, copyName, copyWords, readGameScene, setExit, contactName, gameContacts, writeSpeakingFiles, type QuestIndex, type SettingsReader,
   libraryRoot, libraryQuests, addQuestToProject, newerInLibrary, storyFilesIn, QuestThereError,
+  chooseSector, findBox, gamePlaces, placeAt, storyPlaces, type QuestPlace,
 } from "../../../extensions/edgequest/src/core";
 
 declare const __VERSION__: string;
@@ -292,6 +293,45 @@ server.registerTool(
     try {
       const { json, title } = await loadJson({ path: p, file });
       return text(sceneMarkdown(title, readScene(json), limit));
+    } catch (e) {
+      return failure(e);
+    }
+  },
+);
+
+server.registerTool(
+  "quest_places",
+  {
+    description:
+      "Where a quest happens in the world, from the quest index: for a story file (file: <id>.quest.yaml) each of its places, for a game .quest or .questphase (path) its map pins and trigger areas the index knows. " +
+      "Each place has its map marker's world position, its trigger area (the NodeRef, its floor's corners in world axes and its height in metres, the quest sector that holds it), the beats that use it, " +
+      "and the streaming sector to open to see it (the most detailed one whose cell holds it, an interior sector first). Positions are the game's world axes in metres, Z up. " +
+      "The same places EDGEquest's Show in Sector View draws in REDcode's 3D sector view; pass the sector and positions to REDcode's tools.",
+    annotations: READ,
+    inputSchema: { ...Source },
+  },
+  async ({ path: p, file }) => {
+    try {
+      const idx = await index();
+      let places: QuestPlace[];
+      if (file?.toLowerCase().endsWith(".quest.yaml")) {
+        const read = readStory(fs.readFileSync(file, "utf8"));
+        if (!read.story) return text(`The story file has problems:\n${read.problems.map((x) => `- ${x.line ? `line ${x.line}, ` : ""}${x.at}: ${x.message}`).join("\n")}`);
+        places = storyPlaces(read.story, idx);
+      } else if (p) {
+        const entry = idx.files.find((f) => f.path.toLowerCase() === p.toLowerCase());
+        if (!entry) return text(`${p} is not a quest or phase in the quest index.`);
+        places = gamePlaces(entry.journal, entry.refs, idx);
+      } else return text("Give a story file (file: <id>.quest.yaml) or a game quest or phase (path).");
+      if (!places.length) return text("No places with a known position: the index has none for this quest's markers and trigger areas.");
+      const bridge = await getBridge();
+      const out = [];
+      for (const place of places) {
+        const at = placeAt(place);
+        const sector = at ? chooseSector((await bridge.sectorFind({ box: findBox(at), kinds: ["interior", "exterior"], levels: [0, 1, 2] })).sectors ?? [], at)?.path : undefined;
+        out.push({ ...place, ...(sector ? { sector } : {}), ...(place.area && !place.area.outline ? { note: "No shape for this area: the game keeps none for it, or the index was built before version 7 (build it again)." } : {}) });
+      }
+      return text({ places: out });
     } catch (e) {
       return failure(e);
     }

@@ -63,6 +63,12 @@ Every change goes into the story file. **Open YAML** shows the text, which you c
 
 To change it, edit the story, save, pack and install again, and load the save again. If something does not work, **EDGEquest: Check Quest Mod...** on the project names what is wrong, and **EDGEquest: Show Log** shows what EDGEquest did.
 
+## See where it happens
+
+With REDcode's sector view tools (REDcode after 0.10.20), a beat's page has **Show <place> in Sector View** beside each place the beat uses. It opens REDcode's 3D view of the sector there, with the place's map marker as a yellow pin and the trigger area V walks into as a yellow see-through area, and puts the camera on it. Click the pin or the area to come back to the beat. A game quest's page has the same button in **Where it happens**, for its map pins and trigger areas.
+
+The places also show in any sector you open in REDcode while their story is open on the Storyboard; REDcode's **Tools** tab turns them on and off. Positions come from the quest index, so build it first (the Game Quests view does). A scene's `at:` and a sound's `on:` are not drawn yet.
+
 ## Keep a quest in the Library
 
 The **Library** view, below Project, shows the quests in the EDGE Library: one folder of your own that every EDGE tool shares, for the work you keep, and the way to share quests with other modders.

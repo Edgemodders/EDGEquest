@@ -5,7 +5,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
-import { questOf, readQuestFile, readScene, sceneOrder, steps, summarize, usedBy, type QuestIndex, type SceneFile, type Step } from "./core";
+import { gamePlaces, questOf, readQuestFile, readScene, sceneOrder, steps, summarize, usedBy, type QuestIndex, type SceneFile, type Step } from "./core";
 
 export interface PageHost {
   /** The file's WolvenKit JSON, by game path (or a file on disk: a quest EDGEquest made in a project). */
@@ -15,6 +15,9 @@ export interface PageHost {
   index(): QuestIndex | undefined;
   /** Copies a game scene into one of the project's quests. */
   copyScene(gamePath: string): void;
+  /** Whether REDcode's sector view can draw EDGEquest's places now (REDcode #35), and showing one there. */
+  sectorView?(): boolean;
+  showInSectorView?(gamePath: string, place: string): void;
   log(line: string): void;
 }
 
@@ -40,11 +43,12 @@ export class QuestPages {
         this.panel = undefined;
         this.history = [];
       });
-      this.panel.webview.onDidReceiveMessage((m: { open?: string; raw?: string; node?: string; back?: boolean; copy?: string; copyScene?: string }) => {
+      this.panel.webview.onDidReceiveMessage((m: { open?: string; raw?: string; node?: string; back?: boolean; copy?: string; copyScene?: string; sector?: string }) => {
         if (m.open) void this.open(m.open, true);
         else if (m.back && this.history.length) void this.open(this.history.pop()!, false);
         else if (m.raw) void openRaw(this.host.local?.(m.raw) ?? m.raw, m.node || undefined);
         else if (m.copyScene) this.host.copyScene(m.copyScene);
+        else if (m.sector && this.current) this.host.showInSectorView?.(this.current, m.sector);
         else if (m.copy) void vscode.env.clipboard.writeText(m.copy).then(() => vscode.window.setStatusBarMessage(`Copied ${m.copy}`, 2000));
       });
     }
@@ -108,6 +112,9 @@ export class QuestPages {
     if (sum.journal.length) side.push(`<h2>Journal</h2><ul>${sum.journal.map((j) => `<li>${esc(j.kind)} <code>${esc(j.path)}</code>${journalText(j.path) ? ` “${esc(journalText(j.path)!)}”` : ""}${j.states.length ? ` <span class="muted">${esc(j.states.join(", ").toLowerCase())}</span>` : ""}</li>`).join("")}</ul>`);
     if (sum.scenes.length) side.push(`<h2>Scenes</h2><ul>${sum.scenes.map((s) => `<li>${link(s)}</li>`).join("")}</ul>`);
     if (sum.phases.length) side.push(`<h2>Phases it plays</h2><ul>${sum.phases.map((s) => `<li>${link(s)}</li>`).join("")}</ul>`);
+    // Show in Sector View: the map pins and trigger areas the index knows a place for (design, agreed 2026-12-30).
+    const where = this.host.sectorView?.() ? gamePlaces(sum.journal.map((j) => j.path), sum.refs, idx) : [];
+    if (where.length) side.push(`<h2>Where it happens</h2><ul>${where.map((p) => `<li>${p.marker ? "map pin" : "trigger area"} <code>${esc(p.marker ? p.marker.journal : p.area!.ref)}</code>${p.marker && p.name !== p.marker.journal ? ` “${esc(p.name)}”` : ""} <button class="small" data-sector="${esc(p.id)}" title="Opens REDcode's 3D view of the sector there, with this file's map pins and trigger areas drawn in yellow">Show in Sector View</button></li>`).join("")}</ul>`);
     if (sum.refs.length) side.push(`<h2>People, places, objects</h2><p class="refs">${sum.refs.map((r) => `<code>${esc(r)}</code>`).join(" ")}</p>`);
     const kind = q.type === "questQuestResource" ? "Quest" : "Phase";
     return `${this.header(gamePath, kind)}<main><section class="steps">${rows.join("") || '<p class="muted">No steps.</p>'}</section><aside>${side.join("")}</aside></main>`;
@@ -206,13 +213,14 @@ export class QuestPages {
     setTimeout(() => b.classList.remove("hit"), 100);
   }, true); // the capture phase, so a click stopped on the way still flashes
   document.addEventListener("click", (e) => {
-    const t = e.target.closest("[data-open],[data-raw],[data-back],[data-copy],[data-copyscene],[data-node],[data-crumb],[data-clear]");
+    const t = e.target.closest("[data-open],[data-raw],[data-back],[data-copy],[data-copyscene],[data-sector],[data-node],[data-crumb],[data-clear]");
     if (!t) return;
     if (t.dataset.open) vscode.postMessage({ open: t.dataset.open });
     else if (t.dataset.raw) vscode.postMessage({ raw: t.dataset.raw, node: t.dataset.rawNode });
     else if (t.dataset.back) vscode.postMessage({ back: true });
     else if (t.dataset.copy) vscode.postMessage({ copy: t.dataset.copy });
     else if (t.dataset.copyscene) vscode.postMessage({ copyScene: t.dataset.copyscene });
+    else if (t.dataset.sector) vscode.postMessage({ sector: t.dataset.sector });
     else if (t.dataset.clear) { trail = []; here = -1; drawTrail(); }
     else if (t.dataset.crumb !== undefined) {
       const i = Number(t.dataset.crumb);

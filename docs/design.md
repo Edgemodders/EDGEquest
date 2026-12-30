@@ -116,6 +116,7 @@ Tools are about intent, not file plumbing:
 | `quest_find` | Finds game quests by name, folder, character, fact or line of dialogue | Q1 |
 | `quest_describe` | A quest or phase in plain words: its steps, choices, facts, journal entries and scenes. For a story file, its beats first: the Storyboard in words ("Go home → Find out who left the shard → Keep it: Sell the shard (ends) / Give it back: Return the shard (ends)") | Q1, beats Q2 |
 | `quest_scene` | A scene's lines and choices with speakers and text | Q1 |
+| `quest_places` | Where a quest happens: a story's places or a game quest's map pins and trigger areas, with world positions, area shapes and the sector to open | Show in Sector View (2026-12-30) |
 | `quest_check` | Checks a quest's files against each other, in a project or a mod archive, and names what is wrong in plain words | Q1 |
 | `quest_new` | Starts a new quest in a project: the story file from the template, or from the text an assistant wrote from a description. Copying a game quest comes later | Q2 |
 | `quest_edit` | Adds and changes beats, steps, lines with their voice prompts, choices and where they go, facts and journal entries, by beat name | Q2 |
@@ -267,14 +268,14 @@ Across the sample, `resouresReferences` lists 342 cinematic sets, 71 gameplay se
 
 ## Show in Sector View (REDcode #35)
 
-**Agreed 2026-12-30: the owner said yes to all four questions with the recommendations** (written the same day at the owner's ask). Other tools can now draw their own places and areas in REDcode's 3D sector view ([REDcode #35](https://github.com/Edgemodders/REDcode/issues/35), stage P1, on REDcode's main d24fe5a, in the version after 0.10.20; [its API](https://edgemodders.github.io/REDcode/api.html#your-things-in-the-sector-view)). The tool hands over points and volumes in the game's world axes, REDcode draws them, and the tool hears what the modder clicks. EDGEquest's wish on #35, given on 2026-11-30, was trigger areas as volumes with their names, map markers as pins, and the camera centred on a NodeRef. This plan uses that to show where a quest happens.
+**Agreed 2026-12-30: the owner said yes to all four questions with the recommendations** (written the same day at the owner's ask). **Built the same day** (core `sectorView.ts`, the extension's `sectorPlaces.ts`, index version 7, MCP `quest_places`); the probe's findings are in [formats](design/formats.html#trigger-areas-and-sectors-show-in-sector-view-2026-12-30); its editor test waits on a run with REDcode's main (testing, Show in Sector View). Other tools can now draw their own places and areas in REDcode's 3D sector view ([REDcode #35](https://github.com/Edgemodders/REDcode/issues/35), stage P1, on REDcode's main d24fe5a, in the version after 0.10.20; [its API](https://edgemodders.github.io/REDcode/api.html#your-things-in-the-sector-view)). The tool hands over points and volumes in the game's world axes, REDcode draws them, and the tool hears what the modder clicks. EDGEquest's wish on #35, given on 2026-11-30, was trigger areas as volumes with their names, map markers as pins, and the camera centred on a NodeRef. This plan uses that to show where a quest happens.
 
 ### What EDGEquest knows of a place now
 
 | Thing | In the quest index | Missing for the view |
 |---|---|---|
 | A map marker (a place's `marker:`, a journal path) | `places`: its world position, its node's NodeRef, its offset, and the trigger area the game's own quest waits in | Nothing: a pin at the position |
-| A trigger area (a place's `area:`, or the marker's own) | `areas`: its node's position and the prefabs a phase lists | Its shape (the node's `outline`: floor points and a height, local to the node, with the node's rotation and scale) and the quest sector it is in, which the index reads but does not keep. *Unverified:* whether game 2.5's cooked trigger areas keep `outline.points` or only its `buffer` |
+| A trigger area (a place's `area:`, or the marker's own) | `areas`: its node's position and the prefabs a phase lists | Its shape (the node's `outline`: floor points and a height, local to the node, with the node's rotation and scale) and the quest sector it is in, which the index reads but does not keep. **Read 2026-12-30:** game 2.5 keeps the shape in the outline's `buffer`; `outline.points` is the class default ([formats](design/formats.html#trigger-areas-and-sectors-show-in-sector-view-2026-12-30)) |
 | A scene's `at:` and a sound's `on:` (NodeRefs) | Nothing | A position. REDcode's world index may give one later; left out of the first build |
 | Which sector to open | Nothing | REDbridge's `sector.find` (0.12.0 and later) lists the sectors whose box meets a box around a point, with their kind (`exterior`, `interior`, `quest`) and level. EDGEquest calls it through the bridge it already uses |
 

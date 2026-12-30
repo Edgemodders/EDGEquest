@@ -12,8 +12,9 @@ import type { BridgeClient } from "./bridgeClient";
 import { summarize } from "./describe";
 import { readQuestFile, value, type Json } from "./graph";
 import { fnv1a64, murmur3 } from "./write/wk";
+import { readOutline, toWorld } from "./sectorView";
 
-export const IndexVersion = 6;
+export const IndexVersion = 7; // 7: trigger areas keep their sector and shape (Show in Sector View, 2026-12-30)
 
 /** The game's compiled map marker positions. */
 const MappinsFile = "base\\worlds\\03_night_city\\_compiled\\default\\03_night_city.mappins";
@@ -57,6 +58,11 @@ export interface IndexedArea {
   at: [number, number, number];
   /** The world prefabs a phase lists so the area exists while it runs (game phases list these), outer first. */
   prefabs: string[];
+  /** The quest sector that holds it (a game path). Since index version 7, for Show in Sector View. */
+  sector?: string;
+  /** Its floor's corners in world axes, and its height in metres: what V walks into. Since index version 7. */
+  outline?: [number, number, number][];
+  height?: number;
 }
 
 /** A journal entry as the index reads it. A quest map pin on a world node also has its node and offset. */
@@ -243,8 +249,11 @@ async function readAreas(bridge: BridgeClient, listed: Set<string>, failed: stri
       if (node?.Data?.$type !== "worldTriggerAreaNode") continue;
       const p = d.transform?.position;
       const at = [p?.X, p?.Y, p?.Z].map((n) => Math.round(Number(n ?? 0) * 100) / 100) as [number, number, number];
+      // Its shape, for Show in Sector View: game 2.5 keeps it in the outline's buffer, local to the node.
+      const local = readOutline(node.Data.outline?.Data ?? node.Data.outline);
+      const shape = local ? { outline: toWorld(local.points, d.transform, d.scale), height: Math.round(local.height * Number(d.scale?.Z ?? 1) * 100) / 100 } : {};
       for (const name of triggerNames(String(value(node.Data.debugName) ?? ""), prefab, String(d.globalNodeId?.hash ?? "")))
-        if (!areas[name]) areas[name] = { at, prefabs };
+        if (!areas[name]) areas[name] = { at, prefabs, sector: s, ...shape };
     }
   }
   return areas;

@@ -115,6 +115,12 @@ try {
     const home = idx.areas?.[core.DefaultPlaceArea];
     check(Object.keys(idx.areas ?? {}).length > 5000 && !!door?.area && home?.prefabs.includes("#mq000_pr_apartment"), "the index knows the game's quest trigger areas and their prefabs",
       `${Object.keys(idx.areas ?? {}).length}; V's door marker's own area: ${door?.area}; ${core.DefaultPlaceArea} in ${home?.prefabs}`);
+    // Show in Sector View: the area's shape from its outline's buffer (index version 7), and the sector opened for it.
+    check(home?.outline?.length === 6 && Math.abs((home?.height ?? 0) - 3.66) < 0.01 && /quest_adca550d8d6c41f5\.streamingsector$/.test(home?.sector ?? ""), "V's apartment area has its shape and its quest sector",
+      `${home?.outline?.length} corners, ${home?.height} m high, in ${home?.sector}`);
+    const found = (await bridge.sectorFind({ box: core.findBox(home.at), kinds: ["interior", "exterior"], levels: [0, 1, 2] })).sectors;
+    const opened = core.chooseSector(found, home.at)?.path;
+    check(/interior_-44_39_3_0\.streamingsector$/.test(opened ?? ""), "Show in Sector View opens V's apartment in its interior sector", `${opened}, of ${found.length} sectors sector.find gave`);
   }
 
   // Writing: the New Quest template, made in a throwaway WolvenKit project, read back.

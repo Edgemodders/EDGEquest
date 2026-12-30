@@ -596,6 +596,38 @@ check(/madeWatchGlob = "source\/\{archive,resources\}\/\*\*"/.test(tree) && /mad
   }
 }
 
+// Show in Sector View: a trigger area's shape as game 2.5 keeps it, the sector chosen, and the overlay. The numbers
+// are V's apartment area (#mq000_tr_vs_apartment) and the sectors around it, read from the game on 2026-12-30.
+{
+  const buffer = "BgAAAIj6qsC0bRnBALyuvQAAgD8AkqhAALsZwQC8rr0AAIA/AHuoQAAtvcAAvK69AACAP2xZEkFYcLzAALyuvQAAgD+AJhBBgFICQQC8rr0AAIA/ALqJwADW3EAAvK69AACAPyCIakA=";
+  const square = [{ X: -1, Y: -1, Z: 0 }, { X: 1, Y: -1, Z: 0 }, { X: 1, Y: 1, Z: 0 }, { X: -1, Y: 1, Z: 0 }];
+  const local = core.readOutline({ $type: "AreaShapeOutline", buffer, height: 2, points: square });
+  check(local?.points.length === 6 && Math.abs(local.height - 3.66) < 0.01 && Math.abs(local.points[0][0] + 5.34) < 0.01, "a trigger area's shape is read from its outline's buffer, not the default points", JSON.stringify(local?.points[0]));
+  check(core.readOutline({ points: square, height: 3 })?.points.length === 4 && core.readOutline({ points: square, height: 3 }).height === 3, "without a buffer, the outline's points and height");
+  check(core.readOutline({ points: square, height: 2, buffer: "" }) === undefined && core.placeItems([{ id: "p", name: "p", beats: [], area: { ref: "#a", at: [0, 0, 0] } }]).length === 0, "the class's default square with no buffer is no shape: nothing is made up, and no volume is drawn");
+  const transform = { orientation: { i: 0, j: 0, k: 0.999048233, r: 0.0436200127 }, position: { X: -1379.27002, Y: 1268.98694, Z: 122.66494 } };
+  const world = core.toWorld(local.points, transform, { X: 1, Y: 1, Z: 1 });
+  const near = (a, b) => a.every((n, k) => Math.abs(n - b[k]) < 0.05);
+  check(near(world[0], [-1373.11, 1278.07, 122.58]), "its corners turned by the node's orientation and moved to its place", JSON.stringify(world[0]));
+  const at = [-1379.27, 1268.99, 122.66];
+  const sector = (kind, grid, level) => ({ path: `base\\worlds\\03_night_city\\_compiled\\default\\${kind}_${grid.join("_")}_${level}.streamingsector`, kind, grid, level });
+  const found = [sector("exterior", [-9, 7, 1], 0), sector("exterior", [-22, 19, 1], 0), sector("interior", [-44, 39, 2], 0), sector("interior", [-44, 39, 3], 0), sector("interior", [-22, 19, 1], 1), sector("exterior", [-11, 9, 0], 1)];
+  check(core.chooseSector(found, at)?.path.endsWith("interior_-44_39_3_0.streamingsector"), "the sector opened: the interior one whose 32 m cell holds the place");
+  check(core.chooseSector(found.filter((s) => s.kind === "exterior"), at)?.path.endsWith("exterior_-22_19_1_0.streamingsector"), "with no interior sector there, the exterior one whose 64 m cell holds it");
+  check(core.chooseSector([sector("exterior", [-9, 7, 1], 0)], at) === undefined, "a sector whose streaming box only reaches the place is not chosen");
+  const story = core.readStory(core.storyTemplate({ title: "Sector Test", id: "sv_test", author: "unit" })).story;
+  const marker = [...story.places.values()][0].marker, area = [...story.places.values()][0].area;
+  const index = { places: { [marker]: { at: [-1376.5, 1271.2, 122.7], node: "#mq055_mp_megabuilding_apartment", offset: [0, 0, 1] } }, areas: { [area]: { at: transform.position && [-1379.27, 1268.99, 122.66], prefabs: [], sector: "base\\worlds\\03_night_city\\_compiled\\default\\quest_adca550d8d6c41f5.streamingsector", outline: world, height: 3.66 } }, journal: {} };
+  const places = core.storyPlaces(story, index);
+  check(places.length === 1 && places[0].marker?.at.join() === "-1376.5,1271.2,122.7" && places[0].area?.ref === area && places[0].beats.length >= 1, "a story's place: its marker where the game shows it, its area, the beats that use it", JSON.stringify(places[0]?.beats));
+  const items = core.placeItems(places);
+  check(items.length === 2 && items[0].kind === "point" && items[0].shape === "pin" && items[0].id === `${places[0].id}#marker` && items[1].kind === "volume" && items[1].outline.length === 6 && items[1].height === 3.66 && items.every((i) => i.colour === "#fcee0a"), "the overlay: a yellow pin for the marker, a volume for the area");
+  check(core.placeOfItem(items[1].id)?.place === places[0].id && core.placeOfItem(items[1].id)?.part === "area" && core.placeOfItem("nothing") === undefined, "a picked item names its place");
+  check(core.placesInSector(places, found[3].path).length === 1 && core.placesInSector(places, found[0].path).length === 0 && core.placesInSector(places, "base\\x\\quest_1.streamingsector").length === 0, "a place is drawn in a sector the modder opens only when its cell holds it");
+  const game = core.gamePlaces([marker, "quests/none"], [area, "#unknown"], { ...index, journal: { [marker]: { text: "Go home" } } });
+  check(game.length === 2 && game[0].id === `pin:${marker}` && game[0].name === "Go home" && game[1].id === `area:${area}` && core.placeItems(game).length === 2, "a game quest's places: its map pins and trigger areas the index knows");
+}
+
 // Connect an Assistant: its own file, ported from EDGEfx's tests.
 await (await import("./unit-connect.mjs")).connectChecks(core, check);
 

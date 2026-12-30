@@ -14,6 +14,7 @@ import { StoryboardEditor } from "./storyboard";
 import { LibraryTree } from "./libraryTree";
 import { registerLibrary } from "./libraryCommands";
 import { connectAssistant, installServer, registerWithEditor } from "./mcp";
+import { SectorPlaces, type PlaceSource, type SectorViewApi } from "./sectorPlaces";
 
 /** The parts of REDcode's API (version 1, docs/api.md) EDGEquest uses. */
 interface REDcodeApi {
@@ -24,6 +25,8 @@ interface REDcodeApi {
   /** The open WolvenKit project. */
   project(): { name: string; modName: string; dir: string } | undefined;
   onDidChangeProject?: vscode.Event<unknown>;
+  /** Tools' things in the 3D sector view (REDcode #35, P1), in REDcode's version after 0.10.20. */
+  sectorView?: SectorViewApi;
 }
 
 /** EDGEquest's API for other extensions (docs/api.md), from `activate()`. */
@@ -340,8 +343,32 @@ export function activate(context: vscode.ExtensionContext): EDGEquestApi {
     local: localFile,
     index: () => index,
     copyScene: (from) => void vscode.commands.executeCommand("edgequest.copyScene", { from }),
+    sectorView: () => sectorPlaces.available(),
+    showInSectorView: (game, place) => void sectorPlaces.show({ game }, place),
     log,
   });
+  // Show in Sector View: where a quest happens, in REDcode's 3D sector view (design, agreed 2026-12-30).
+  const sectorPlaces = new SectorPlaces({
+    api: () => redcode()?.sectorView,
+    extensionId: context.extension.id,
+    index: () => index,
+    bridge: bridgeNow,
+    openBeat: (file, beat) => {
+      const uri = vscode.Uri.file(file);
+      if (beat) storyboards?.show(uri, beat);
+      void vscode.commands.executeCommand("vscode.openWith", uri, StoryboardEditor.viewType);
+    },
+    openGame: (gamePath) => void pages.open(gamePath),
+    openStories: () => storyboards?.openFiles().map((u) => u.fsPath) ?? [],
+    log,
+  });
+  // REDcode may start after EDGEquest: once its sector view is there, register and show the buttons.
+  const sectorReady = () => {
+    if (!sectorPlaces.ensure()) return;
+    storyboards?.redrawAll();
+  };
+  context.subscriptions.push(sectorPlaces, vscode.extensions.onDidChange(sectorReady));
+  setTimeout(sectorReady, 5000);
   const maker = new QuestMaker({ bridge: bridgeNow, index: () => index, log });
   const projects = new ProjectTree(() => redcode()?.project?.()?.dir);
   const projectView = vscode.window.createTreeView("edgequest.project", { treeDataProvider: projects });
@@ -431,7 +458,12 @@ export function activate(context: vscode.ExtensionContext): EDGEquestApi {
     vscode.window.registerCustomEditorProvider(StoryboardEditor.viewType, storyboards = new StoryboardEditor(context, log, async () => {
       const contacts = await gameContacts(await bridgeNow(), cacheDir);
       return contacts.map((c) => ({ id: c.id, name: contactName(c, index?.journal), rejectable: c.rejectable })).sort((a, b) => a.name.localeCompare(b.name));
-    }), { webviewOptions: { retainContextWhenHidden: true } }),
+    }, () => sectorPlaces.available()), { webviewOptions: { retainContextWhenHidden: true } }),
+    vscode.commands.registerCommand("edgequest.showInSectorView", (o?: { file?: string; game?: string; place?: string }) => {
+      const source: PlaceSource | undefined = o?.file ? { file: o.file } : o?.game ? { game: o.game } : undefined;
+      if (!source || !o?.place) return void vscode.window.showInformationMessage("Show in Sector View works from a place on a beat's page, or on a game quest's page.");
+      return sectorPlaces.show(source, o.place);
+    }),
     vscode.workspace.onDidSaveTextDocument((doc) => {
       if (isStoryFile(doc.uri) && vscode.workspace.getConfiguration("edgequest").get<boolean>("makeOnSave", true)) void maker.make(doc.uri);
     }),

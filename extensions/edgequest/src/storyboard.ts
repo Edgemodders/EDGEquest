@@ -41,6 +41,7 @@ type Message =
   | { type: "generate"; scene: string; line?: Path }
   | { type: "make" }
   | { type: "made" }
+  | { type: "sectorView"; place: string }
   | { type: "insert"; list: Path; index: number; what: "line" | "choice"; speaker?: string }
   | { type: "move"; list: Path; from: number; to: number }
   | { type: "remove"; list: Path; index: number; what: string }
@@ -89,6 +90,8 @@ export class StoryboardEditor implements vscode.CustomTextEditorProvider {
     private readonly context: vscode.ExtensionContext,
     private readonly log: (line: string) => void,
     private readonly contacts: () => Promise<{ id: string; name: string; rejectable: boolean }[]>,
+    /** Whether REDcode's sector view takes EDGEquest's places now (REDcode #35): then beats have Show in Sector View. */
+    private readonly sectorView: () => boolean = () => false,
   ) {}
 
   /** Beats to show when a story's Storyboard next draws, by file; and how to draw the open ones again. */
@@ -99,6 +102,16 @@ export class StoryboardEditor implements vscode.CustomTextEditorProvider {
   show(uri: vscode.Uri, beat: string): void {
     this.showNext.set(uri.toString(), beat);
     this.open.get(uri.toString())?.();
+  }
+
+  /** The story files open on a Storyboard now. */
+  openFiles(): vscode.Uri[] {
+    return [...this.open.keys()].map((k) => vscode.Uri.parse(k));
+  }
+
+  /** Draws every open Storyboard again, such as when REDcode's sector view becomes available. */
+  redrawAll(): void {
+    for (const draw of this.open.values()) draw();
   }
 
   /** Picks who calls V. */
@@ -120,7 +133,7 @@ export class StoryboardEditor implements vscode.CustomTextEditorProvider {
     const post = () => {
       try {
         const show = this.showNext.get(key), model = boardModel(document.getText(), document.uri.fsPath);
-        const prefs = { headHidden: this.context.globalState.get<boolean>(HeadHiddenKey, false) };
+        const prefs = { headHidden: this.context.globalState.get<boolean>(HeadHiddenKey, false), sectorView: this.sectorView() };
         for (const v of views) void v.postMessage({ type: "model", show, prefs, model: withTakeUris(model, project, v) });
         this.showNext.delete(key);
       } catch (e) {
@@ -247,6 +260,7 @@ export class StoryboardEditor implements vscode.CustomTextEditorProvider {
       case "generate": return this.generate(document, m.scene, m.line);
       case "make": return void vscode.commands.executeCommand("edgequest.make", document.uri);
       case "made": return void vscode.commands.executeCommand("edgequest.madeFiles", document.uri);
+      case "sectorView": return void vscode.commands.executeCommand("edgequest.showInSectorView", { file: document.uri.fsPath, place: m.place });
       case "insert": {
         if (m.what === "line") {
           const words = await vscode.window.showInputBox({ title: "New line", prompt: `What ${m.speaker ?? "V"} says` });

@@ -23,6 +23,7 @@ What changed in EDGEquest, newest first. Add a line under **Unreleased** in the 
 - Voiced lines play in the game: a line whose take is current and whose `.wem` files EDGEwave has made (with Wwise 2023.1.14) gets an entry in a voice-over map that making the quest writes and the `.xl` loads, and it lasts as long as its take. Other lines stay subtitles, and the checklist says how many takes still need their `.wem`. Check Quest Mod names a voice-over map whose `.wem` files are missing or that no `.xl` loads.
 - Quest and scene pages: each step has its own **raw** link, which opens the file in REDcode's editor with that node selected (REDcode 0.10.4 or later). The page's **Raw** still opens the whole file.
 - Speaking scenes for other tools: people REDnode spawned speak lines, the game's own or a mod's, with voice, subtitle and lips. Each person is found by a tag. EDGEquest writes the scene and, if asked, a quest phase that plays each scene when its fact is set and sets `<fact>_done` when it ends, which REDnode's `scenes.play` waits for. A speaker's lip sync set, face and animations can be copied from a game scene where the character speaks. A scene that would crash the game is refused with the reason, and nothing is written. Other extensions call it through EDGEquest's new API (`writeSpeakingFiles`, https://edgemodders.github.io/EDGEquest/api.html), and assistants through the MCP tool `quest_write_scene` (https://github.com/Edgemodders/EDGEquest/issues/12).
+- **Show in Sector View** (with REDcode after 0.10.20): beside each place on a beat's page, and in a game quest's **Where it happens**. It opens REDcode's 3D view of the sector there, the place's map marker as a yellow pin and the trigger area V walks into as a see-through area, with the camera on it; a click on either comes back to the beat. Assistants get the same places, with their world positions, areas and sectors, from the new MCP tool `quest_places`.
 
 **Changed**
 
@@ -53,6 +54,7 @@ What changed in EDGEquest, newest first. Add a line under **Unreleased** in the 
 **Other**
 
 - `quest_make`'s description names REDcode's button by its new name, Pack and Play.
+- The quest index is built again once after updating (a few minutes, in the background), as it now keeps each trigger area's shape and sector.
 
 ## 0.1.1 (2026-11-06)
 

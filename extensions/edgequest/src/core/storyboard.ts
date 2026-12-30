@@ -163,6 +163,8 @@ export interface BoardModel {
   };
   beats: Record<string, {
     name: string; objective: string; marker?: string;
+    /** The places it uses: its marker's, and where V arrives, for Show in Sector View. */
+    places: string[];
     /** The beat that follows when no choice says otherwise; `follows` is the next in the list, the default. */
     next?: string; follows?: string;
     /** Every step, in words; those after a scene whose every way out goes elsewhere never happen. */
@@ -331,6 +333,7 @@ export function boardModel(text: string, file: string): BoardModel {
     const scenes = [...new Set(b.steps.flatMap((s) => (s.kind === "scene" ? [s.scene] : [])))];
     beats[b.name] = {
       name: b.name, objective: b.objective, marker: b.marker, next: b.next, follows: story.beats[i + 1]?.name, steps,
+      places: [...new Set([...(b.marker ? [b.marker] : []), ...b.steps.flatMap((s) => (s.kind === "arrive" ? [s.place] : []))])].filter((p) => story.places.has(p)),
       scenes: scenes.map((s) => {
         const spec = story.scenes.get(s), call = spec?.call;
         return { name: s, call, ...(call ? { retry: spec!.retry ?? DefaultRetry } : {}), speakers: call ? ["V", call] : ["V"], ...(spec?.copy ? { rows: [], lines: 0, copy: copyModel(spec, copies[s]) } : sceneRows(story, s, record)) };

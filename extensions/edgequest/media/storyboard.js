@@ -22,6 +22,8 @@
   const pageOnly = document.body.dataset.mode === "page";
   // The header hidden down to one row by its Hide button.
   let headHidden = !!saved.headHidden;
+  // REDcode has a sector view tools can draw in (REDcode #35): then each place a beat uses has Show in Sector View.
+  let sectorView = false;
   const save = () => vscode.setState({ selected, view, paneH, detailHidden, headHidden });
   const Grid = 16, TitleH = 32, InfoH = 22, PortH = 24;
 
@@ -56,6 +58,7 @@
     model = e.data.model;
     moved = {}; // the places come back in the model
     if (e.data.prefs) headHidden = !!e.data.prefs.headHidden; // the header folded or not, kept by the extension
+    if (e.data.prefs) sectorView = !!e.data.prefs.sectorView;
     // The page is read from disk, the extension from its build: a build older than this page sends no ports.
     if (model.board && !model.board.outs) {
       app.innerHTML = `<p class="problems">This Storyboard page is newer than the extension's build: run <code>npm run build</code>, then restart the extension (Developer: Restart Extension Host, or F5 again).</p>`;
@@ -365,12 +368,18 @@
     return `<section class="beat">
       <h2>${esc(b.objective)}</h2>
       <div class="actions"><button data-act="rename" data-beat="${esc(b.name)}">Rename</button><button data-act="addBeat" data-after="${esc(b.name)}">+ Beat after</button><button data-act="delete" data-beat="${esc(b.name)}">Delete</button></div>
-      <p class="facts">Beat <code>${esc(b.name)}</code>${b.marker ? ` · marker at <code>${esc(b.marker)}</code>` : ""}.</p>
+      <p class="facts">Beat <code>${esc(b.name)}</code>${b.marker ? ` · marker at <code>${esc(b.marker)}</code>` : ""}.${where(b)}</p>
       <p class="facts">${then}</p>
       <ol class="steps">${steps}</ol>
       <div class="add"><button class="small" data-act="addStep" data-beat="${esc(b.name)}">+ Step</button></div>
       ${scenes}
     </section>`;
+  }
+
+  /** Show in Sector View for each place the beat uses (its marker, where V arrives), when REDcode can draw them. */
+  function where(b) {
+    if (!sectorView || !b.places?.length) return "";
+    return b.places.map((p) => ` <button class="small" data-act="sectorView" data-place="${esc(p)}" title="Opens REDcode's 3D view of the sector at ${esc(p)}: its map marker as a pin and where V arrives as an area, in yellow. Click one there to come back to this beat.">Show ${esc(p)} in Sector View</button>`).join("");
   }
 
   /** A copied game scene: where it is from, where each way out goes, and what it still has from its old quest. */
@@ -518,6 +527,7 @@
     else if (act === "convert") post({ type: "convert" });
     else if (act === "make") post({ type: "make" });
     else if (act === "made") post({ type: "made" });
+    else if (act === "sectorView") post({ type: "sectorView", place: t.dataset.place });
     else if (act === "refresh") { view = undefined; moved = {}; save(); post({ type: "layout" }); } // forgets the places kept
     else if (act === "play") play(t);
     else if (act === "generate") post({ type: "generate", scene: t.dataset.scene, line: t.dataset.line ? JSON.parse(t.dataset.line) : undefined });

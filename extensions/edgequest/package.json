@@ -274,6 +274,11 @@
         "category": "EDGEquest"
       },
       {
+        "command": "edgequest.showInSectorView",
+        "title": "Show in Sector View",
+        "category": "EDGEquest"
+      },
+      {
         "command": "edgequest.newQuest",
         "title": "New Quest...",
         "category": "EDGEquest",
@@ -442,6 +447,10 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "edgequest.showInSectorView",
+          "when": "false"
+        },
         {
           "command": "edgequest.wiki.project",
           "when": "false"

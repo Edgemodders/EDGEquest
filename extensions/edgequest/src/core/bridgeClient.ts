@@ -203,6 +203,11 @@ export class BridgeClient extends EventEmitter<BridgeEvents> {
     return this.call("sound.events", {});
   }
 
+  /** The streaming sectors whose box meets a world box, with their kind, grid and level. Bridge 0.12.0. */
+  sectorFind(params: { box: { min: number[]; max: number[] }; kinds?: string[]; levels?: number[] }): Promise<{ total: number; sectors: { path: string; kind: string; level: number; grid?: number[] }[] }> {
+    return this.call("sector.find", params);
+  }
+
   /** Overrides game sound effects in a project from <hash>.wav files: the changed packs and index go under archiveDir. Bridge 0.9.0. */
   importWavs(wavFiles: string[], archiveDir: string): Promise<SoundImportResult> {
     return this.call("sound.importWavs", { wavFiles, archiveDir });

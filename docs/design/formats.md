@@ -97,6 +97,17 @@ What a new quest needs to send V somewhere, checked against the game files, the 
 | `fileEntryIndex` in a journal path | The position in the path of the entry that owns the file: the quest (`quests/minor_quest/mq026_conspiracy/...` is 2; the Judy mod's `quests/main_quest/prologue/nq_californication` is 3) or the contact (`contacts/judy/...` is 1). Default -1 | Seen in the game and a mod |
 | A scene's place | `sceneLocation` is a `scnWorldMarker`: a NodeRef (5,036 scene nodes in the game) or a tag. **The tag `around_player` (156 uses) plays the scene wherever V is**, so a scene with V alone or a phone call needs no place | Checked in the game |
 
+## Trigger areas and sectors (Show in Sector View, 2026-12-30)
+
+What Show in Sector View needs to draw a place in REDcode's 3D sector view, read from game 2.5 through REDbridge 0.25.0 on 2026-12-30 (probe scripts in the session's scratchpad; V's apartment area `#mq000_tr_vs_apartment` as the worked example).
+
+| Question | Finding | Status |
+|---|---|---|
+| Where a trigger area's shape is | `worldTriggerAreaNode.outline` (`AreaShapeOutline`). In game 2.5 its `points` hold the class default, a 2 m square, and the real shape is in its `buffer`: a `uint32` count, then that many points as four floats (x, y, z, 1) local to the node, then one float, the height. V's apartment: 6 corners, 3.66 m high (its `height` field says 2, the default). All 10,797 areas in the index read; 140 have no buffer and the default square and height, so EDGEquest gives them no shape | The game's world |
+| From local to world | The node data entry's `transform` (position, orientation as a quaternion `i j k r`) and `scale`: each corner is scaled, turned and moved. V's apartment's corners then lie round its map marker (`-1382.88, 1270.62`) | The game's world, unit-checked |
+| Which sector holds a place | REDbridge's `sector.find` with a box round a point lists 168 sectors near V's apartment, as their streaming boxes are load ranges far larger than the sector. The sector's **grid** decides: each grid number is the position divided by the cell's size, rounded down. A cell is **32 m for an interior sector and 64 m for an exterior one at level 0**, doubling with each level (checked on the medians of eight sectors' placed things). V's apartment is in `interior_-44_39_3_0` (1,116 things at the apartment's height) and `exterior_-22_19_1_0` | The game's world |
+| The quest sector | A trigger area lives in a quest prefab sector (`quest_adca550d8d6c41f5.streamingsector` for V's apartment), which holds only the quest's own nodes; the interior or exterior sector holds the building. EDGEquest opens the building's sector and draws the area there from its world corners | The game's world |
+
 ## The smallest scenes (Q2 study, 2026-10-21)
 
 A scan of 4,627 of the game's 8,612 `.scene` files (the rest were missed: REDbridge gives at most 5,000 files a search, found 2026-12-16; 4 failed to read): 102 have V as the only actor, 96 of them with a choice. The smallest with lines and a choice is `mq017_streetkid_chicken_test.scene` (2 lines, 4 options); the smallest phone call is `courier_sandbox_holocall_ambush.scene` (5 lines). What a scene with V alone holds:
