@@ -313,7 +313,7 @@ Nothing new is needed from REDcode for this. A wish to post on #35 before REDcod
 |---|---|
 | A condition for "the thing is loaded" | `questNodeLoadingCondition`: one `objectRef` (a NodeRef) and `inverted`. The game's phases wait on it 415 times |
 | Before a sound on a thing | The game's own pattern: q113's jungle phase waits until `#q115_dvc_jungle_alarm_sound_emitter_000` has loaded, then plays `q115_alarms_jungle` on it; q114's construction site waits until its container has loaded, waits 0.15 s, then plays its sound on it. Among the first 60 phases that wait for something to load, 4 play a sound on it within the next steps. Most of the game's 1,255 sounds on things come after the quest has already brought V there |
-| A condition for loading screens | None found: the system conditions the game's quests use are camera focus, save lock, phone, input, platform, weather, radio and a few more. *Unverified:* whether a short wait counted in game frames (`questTickDelay_ConditionType`, used 1,011 times) passes during a loading screen, while a wait in real seconds seems to |
+| A condition for loading screens | None found: the system conditions the game's quests use are camera focus, save lock, phone, input, platform, weather, radio and a few more. *Unverified:* whether a short wait passes during a loading screen, counted in game frames (`questTickDelay_ConditionType`, used 1,011 times) or in real seconds |
 
 ### The plan
 
