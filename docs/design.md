@@ -303,6 +303,35 @@ Nothing new is needed from REDcode for this. A wish to post on #35 before REDcod
 3. When: once REDcode releases the version after 0.10.20, in EDGEquest's release after 0.2.0? **Recommended: yes**: 0.2.0 is built and only waits on tests. **Changed the same day:** built and passed by EDGEweb's runs within the day, so it rides in 0.2.0 (the owner: "Let it ride in 0.2.0"); the button shows only once REDcode's release with `sectorView` is out.
 4. Post the `open({ position })` wish on REDcode #35 now, as a note that nothing waits on it? **Recommended: yes**, before REDcode's release fixes the contract. Posted the same day: https://github.com/Edgemodders/REDcode/issues/35#issuecomment-8237419811
 
+## Sounds that wait for their thing
+
+**A draft, written 2026-12-31 at the owner's ask; not agreed.** In-game test 9 (passed by EDGEweb's run, 2026-12-31) showed that a beat's `sound:` with `on:` a thing plays only if the thing is loaded at that moment. Walking into V's apartment, the sound played from V's radio. Coming straight from 95 m away, the radio was not loaded yet, nothing played, and the game does not play it later. A save loaded inside the place ran the step during the loading screen, where nobody hears it.
+
+### What the game does (read 2026-12-31)
+
+| Question | Finding |
+|---|---|
+| A condition for "the thing is loaded" | `questNodeLoadingCondition`: one `objectRef` (a NodeRef) and `inverted`. The game's phases wait on it 415 times |
+| Before a sound on a thing | The game's own pattern: q113's jungle phase waits until `#q115_dvc_jungle_alarm_sound_emitter_000` has loaded, then plays `q115_alarms_jungle` on it; q114's construction site waits until its container has loaded, waits 0.15 s, then plays its sound on it. Among the first 60 phases that wait for something to load, 4 play a sound on it within the next steps. Most of the game's 1,255 sounds on things come after the quest has already brought V there |
+| A condition for loading screens | None found: the system conditions the game's quests use are camera focus, save lock, phone, input, platform, weather, radio and a few more. *Unverified:* whether a short wait counted in game frames (`questTickDelay_ConditionType`, used 1,011 times) passes during a loading screen, while a wait in real seconds seems to |
+
+### The plan
+
+| Part | Proposal |
+|---|---|
+| What make writes | For each beat step `sound:` with `on:`, a node "Wait until <NodeRef> has loaded" (`questPauseConditionNodeDefinition` with `questNodeLoadingCondition`) before the sound, as q113 does. Nothing new in the story file: every such step waits for its thing |
+| The beat goes on meanwhile | The wait and the sound go on a branch of their own: the step before leads both to them and to the next step, as the game's phases lead one way out to two nodes. So a thing that loads late plays its sound when it comes, and a thing that never loads (V far away, a wrong NodeRef) does not stop the quest. The branch simply ends after the sound |
+| Loading screens | First a probe in the game (EDGEweb's runs, the test 9 build): after "has loaded", a wait of a few game frames, loading a save inside the apartment. If it keeps the sound out of the loading screen, make adds it; if not, the story-file page keeps its advice of a `wait:` |
+| In words | The beat page's sound row and `quest_describe` say "plays on #thing once it has loaded"; the made phase reads "Wait until #thing has loaded" before "Play sound … on #thing" |
+| Old story files | Nothing to change: making the quest again writes the wait |
+| Tests | Unit: the made phase has the wait on the same NodeRef before the sound, on its own branch, and the next step does not wait for it. Smoke: a made quest with a sound on a thing reads back so. In the game (EDGEweb's runs with the test 9 build made again): straight in from 95 m, the sound now plays once the radio loads; walking in, it plays as before; the frames probe from a save inside the apartment |
+
+### Questions for the owner
+
+1. Put the wait and the sound on a branch of their own, so the beat goes on and a thing that never loads cannot stop the quest? **Recommended: yes.** The other way, the beat waits in line as q113 does, holds the quest on a wrong NodeRef for good.
+2. Probe the loading screen first, and add a frame wait after "has loaded" only if the probe shows it keeps the sound out of the loading screen? **Recommended: yes.**
+3. Ship it in 0.2.0 if EDGEweb's runs pass it before the release, else in the next? **Recommended: yes**: it is small, and it mends what test 9 found in a 0.2.0 feature.
+
 ## Happenings
 
 Asked for by the owner on 2026-11-02: scripted moments in the city that may or may not belong to a quest, such as something that happens as V comes near. **Direction agreed the same day:** they are called happenings; EDGEquest makes them with its quest engine, and EDGEbuilder builds the stage. The rest of this section is a **proposal**, checked against the game's city scenes on game 2.5 ([formats](design/formats.html#city-scenes-how-the-game-stages-happenings-study-2026-11-02)).
