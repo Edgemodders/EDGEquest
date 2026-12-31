@@ -300,7 +300,7 @@ Nothing new is needed from REDcode for this. A wish to post on #35 before REDcod
 
 1. First build: markers and trigger areas only, from the beat page and game quests' pages, with `quest_places` for assistants? **Recommended: yes**: they are what the index knows, and what a quest's arrival depends on.
 2. Which sector opens: the most detailed one that holds the place, interior first? **Recommended: yes**, with no list to pick from: one click, one view. REDcode's P2 brings the neighbours later.
-3. When: once REDcode releases the version after 0.10.20, in EDGEquest's release after 0.2.0? **Recommended: yes**: 0.2.0 is built and only waits on tests.
+3. When: once REDcode releases the version after 0.10.20, in EDGEquest's release after 0.2.0? **Recommended: yes**: 0.2.0 is built and only waits on tests. **Changed the same day:** built and passed by EDGEweb's runs within the day, so it rides in 0.2.0 (the owner: "Let it ride in 0.2.0"); the button shows only once REDcode's release with `sectorView` is out.
 4. Post the `open({ position })` wish on REDcode #35 now, as a note that nothing waits on it? **Recommended: yes**, before REDcode's release fixes the contract. Posted the same day: https://github.com/Edgemodders/REDcode/issues/35#issuecomment-8237419811
 
 ## Happenings
