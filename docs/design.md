@@ -343,6 +343,14 @@ What EDGEbuilder would build for a stage (asked on [EDGEbuilder #3](https://gith
 | H3 | Groups (one of several happenings shows at a time, and they take turns) and quests that switch happenings | H2 |
 | H4 | Around V: `arrive:` with vehicles and people near V; an AV arrival through REDnode | TweakXL records; REDnode and Q7 for an AV |
 
+### H1: questions for the owner (written 2026-12-31, for the morning)
+
+H1 is agreed to come right after Q2, whose last parts are built and wait only on tests and 0.2.0. What H1 uses beyond the file itself is still the proposal above. Three questions, each with a recommendation:
+
+1. **When:** start H1 now on a branch, and merge it into main once 0.2.0 is out, so 0.2.0's build does not change under its last tests? **Recommended: yes.**
+2. **Words:** take H1's words as proposed: `appears: { near, time, after, until, chance, called }`, `repeat: once` or `{ every: <game hours> }` (24 h when not given), and the wait `gone` (V outside the area); `seen` waits for H2, which brings people to look at? **Recommended: yes**, with `chance:` as a whole number from 1 to 100 per visit.
+3. **What plays when V arrives:** the steps quests already have (sounds and music, a scene with V alone, a phone call, a fact), and no people until H2's stage? **Recommended: yes**: everything H1 needs is built and tested in quests.
+
 **Still to settle:** the exact words under `appears:`; whether `chance:` uses the game's randomizer node (11 in Little China's phase).
 
 ## Open questions
