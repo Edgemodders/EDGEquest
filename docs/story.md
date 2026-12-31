@@ -299,7 +299,9 @@ A quest plays music and sounds by the game's **event names**, as the game's own 
         on: "#ma_hey_spr_04_speaker"
 ```
 
-The game's own quests do this for most of their sounds: 930 of the 1,377 sound nodes in their phases play on a placed speaker, a car or a crowd. A sound on a thing plays only while that thing is loaded, so pick one near where V is. In a scene, a sound plays on V, as V is the only one in EDGEquest's scenes so far. *Not tried in the game yet.*
+The game's own quests do this for most of their sounds: 930 of the 1,377 sound nodes in their phases play on a placed speaker, a car or a crowd. In a scene, a sound plays on V, as V is the only one in EDGEquest's scenes so far.
+
+**A sound on a thing plays only if the thing is loaded when the step runs.** Tried in the game on 2026-12-31 with V's radio (`on: "#q001_v_radio"`, right after `arrive: home`): walking in, the sound played from the radio as V arrived; coming straight from 95 m away, the radio was not loaded yet and nothing played, and the game does not play it later. A save loaded inside the place, or a fast travel there, can run the step during the loading screen, where nobody hears it. So pick a thing V walks past on the way in, and put a short `wait:` (a few seconds) before a sound that must be heard. A place's trigger area can also be larger than it looks: V's apartment's (`#mq000_tr_vs_apartment`) also takes in the corridor outside and a floor below.
 
 **Music cues.** The game's quests post their music as cues, one per moment: a cue whose name ends in `_START` begins it, and a matching `_STOP` ends it (`mus_q104_drone_flight_01_START`, then `mus_q104_drone_flight_02_STOP`). Start the music in one beat and stop it in each ending, or it plays on after the quest. A game quest's cues work outside that quest: q104's drone cues start and stop from a new quest (in-game test 6).
 
