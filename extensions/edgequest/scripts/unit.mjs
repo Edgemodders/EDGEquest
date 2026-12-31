@@ -628,6 +628,31 @@ check(/madeWatchGlob = "source\/\{archive,resources\}\/\*\*"/.test(tree) && /mad
   check(game.length === 2 && game[0].id === `pin:${marker}` && game[0].name === "Go home" && game[1].id === `area:${area}` && core.placeItems(game).length === 2, "a game quest's places: its map pins and trigger areas the index knows");
 }
 
+// Sounds that wait for their thing (design, agreed 2026-12-31): a sound on a thing waits until it has loaded, on a
+// branch of its own, and the beat goes on from the step before.
+{
+  const inst = new core.Instances(async (type) => ({ $type: type }));
+  const text = 'quest: Sound Test\nid: snd_test\nauthor: unit\ntype: side\nbeats:\n  start:\n    objective: Listen\n    steps:\n      - set: before\n      - sound: sa_airdrop_package_land\n        on: "#q001_v_radio"\n      - set: after\n      - sound: sa_airdrop_package_land\n      - done\n';
+  const read = core.readStory(text);
+  const stepsOf = async (opts) => {
+    const s = read.story;
+    const q = core.readQuestFile(core.cr2wJson((await core.writePhase(s, core.layout(s), inst, () => undefined, undefined, {}, opts)).root));
+    return core.steps(q.graph, q.handles);
+  };
+  const list = await stepsOf({});
+  const by = (re) => list.find((x) => re.test(x.text));
+  const next = (st) => st.next.map((n) => list.find((x) => x.id === n.node)?.text ?? "?");
+  const before = by(/before to 1/), loaded = by(/#q001_v_radio has loaded/), onRadio = by(/Play sound sa_airdrop_package_land on #q001_v_radio/), onV = by(/Play sound sa_airdrop_package_land on V/);
+  check(read.problems.length === 0 && !!before && !!loaded && !!onRadio && !!onV, "a sound on a thing is made with a wait until the thing has loaded", JSON.stringify(read.problems));
+  check(next(before).some((t) => /has loaded/.test(t)) && next(before).some((t) => /after to 1/.test(t)), "the step before leads both to the wait and to the next step: the beat goes on", next(before).join(" | "));
+  check(next(loaded).length === 1 && /on #q001_v_radio/.test(next(loaded)[0]) && onRadio.next.length === 0, "the wait leads to the sound, and the branch ends there", `${next(loaded).join()} / ${onRadio.next.length}`);
+  check(!list.some((x) => /has loaded/.test(x.text) && next(x).some((t) => /on V/.test(t))), "a sound on V does not wait");
+  const probe = await stepsOf({ loadedTicks: 10 });
+  const pl = probe.find((x) => /has loaded/.test(x.text));
+  const after = pl && probe.find((x) => x.id === pl.next[0]?.node);
+  check(/10 frames pass/.test(after?.text ?? "") && /on #q001_v_radio/.test(probe.find((x) => x.id === after?.next[0]?.node)?.text ?? ""), "with loadedTicks (the loading-screen probe), a frame wait between the load and the sound", after?.text);
+}
+
 // Connect an Assistant: its own file, ported from EDGEfx's tests.
 await (await import("./unit-connect.mjs")).connectChecks(core, check);
 

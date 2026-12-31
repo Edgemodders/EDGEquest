@@ -305,7 +305,7 @@ Nothing new is needed from REDcode for this. A wish to post on #35 before REDcod
 
 ## Sounds that wait for their thing
 
-**A draft, written 2026-12-31 at the owner's ask; not agreed.** In-game test 9 (passed by EDGEweb's run, 2026-12-31) showed that a beat's `sound:` with `on:` a thing plays only if the thing is loaded at that moment. Walking into V's apartment, the sound played from V's radio. Coming straight from 95 m away, the radio was not loaded yet, nothing played, and the game does not play it later. A save loaded inside the place ran the step during the loading screen, where nobody hears it.
+**Agreed 2026-12-31: the owner said yes to all three questions with the recommendations** (written the same day at the owner's ask). **Built the same day** (`write/phase.ts`: the wait and the sound on a branch of their own; `loadedTicks` for the probe, off unless asked); unit and smoke checks pass; the in-game runs are EDGEweb's (testing, "Sounds that wait for their thing"). In-game test 9 (passed by EDGEweb's run, 2026-12-31) showed that a beat's `sound:` with `on:` a thing plays only if the thing is loaded at that moment. Walking into V's apartment, the sound played from V's radio. Coming straight from 95 m away, the radio was not loaded yet, nothing played, and the game does not play it later. A save loaded inside the place ran the step during the loading screen, where nobody hears it.
 
 ### What the game does (read 2026-12-31)
 
@@ -326,7 +326,7 @@ Nothing new is needed from REDcode for this. A wish to post on #35 before REDcod
 | Old story files | Nothing to change: making the quest again writes the wait |
 | Tests | Unit: the made phase has the wait on the same NodeRef before the sound, on its own branch, and the next step does not wait for it. Smoke: a made quest with a sound on a thing reads back so. In the game (EDGEweb's runs with the test 9 build made again): straight in from 95 m, the sound now plays once the radio loads; walking in, it plays as before; the frames probe from a save inside the apartment |
 
-### Questions for the owner
+### Decisions (agreed 2026-12-31)
 
 1. Put the wait and the sound on a branch of their own, so the beat goes on and a thing that never loads cannot stop the quest? **Recommended: yes.** The other way, the beat waits in line as q113 does, holds the quest on a wrong NodeRef for good.
 2. Probe the loading screen first, and add a frame wait after "has loaded" only if the probe shows it keeps the sound out of the loading screen? **Recommended: yes.**

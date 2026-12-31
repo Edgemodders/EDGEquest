@@ -403,7 +403,7 @@
   /** Where a beat's sound plays: V, or a thing in the world by its NodeRef. */
   function soundOn(on, at) {
     return ` <span class="muted">on</span> <input type="text" class="on" data-on-of="${esc(JSON.stringify(at))}" value="${esc(on ?? "")}" placeholder="V"
-      title="Where it plays: V (empty), or a thing in the world by its NodeRef, such as #ma_hey_spr_04_speaker, as RedHotTools shows it. A sound on a thing plays only while that thing is loaded.">`;
+      title="Where it plays: V (empty), or a thing in the world by its NodeRef, such as #ma_hey_spr_04_speaker, as RedHotTools shows it. A sound on a thing waits until that thing has loaded, while the beat goes on; it plays when the thing comes, or not at all if it never does.">`;
   }
 
   /** ↑ ↓ ✕ for a row; `attrs` say which row, `act` which kind of thing it is. */

@@ -55,6 +55,9 @@ export interface MakeOptions {
   cacheDir?: string;
   /** Skip quest_check (tests). */
   noCheck?: boolean;
+  /** Game frames to wait after a sound's thing has loaded, before the sound: for the loading-screen probe of
+   *  "Sounds that wait for their thing" (2026-12-31); none unless asked. */
+  loadedTicks?: number;
 }
 
 export const isProject = (dir: string) => fs.existsSync(dir) && fs.readdirSync(dir).some((n) => n.toLowerCase().endsWith(".cpmodproj"));
@@ -144,7 +147,7 @@ export async function makeQuest(project: string, storyFile: string, bridge: Brid
   }
 
   // Build everything in memory first, so a problem stops before any file is touched.
-  const phase = await writePhase(story, files, inst, areaOf, (scene) => callers.get(scene), copies);
+  const phase = await writePhase(story, files, inst, areaOf, (scene) => callers.get(scene), copies, { loadedTicks: options.loadedTicks });
   result.problems.push(...phase.problems);
   const journal = await writeJournal(story, files, inst, place);
   for (const m of journal.problems) result.problems.push({ at: "places", message: m });

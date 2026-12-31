@@ -242,6 +242,9 @@ try {
       audio === "sa_airdrop_package_land,sa_nope_not_a_sound" && soundItems === "sound/edgewave_test,sound/sa_nope_not_a_sound" && afterCustom === "sound/edgewave_test+,sound/sa_nope_not_a_sound",
       "music and sound: phase nodes and scene events as the game's, read back in words; unknown names on the checklist until a custom sound exists",
       sm.problems.map((x) => x.message).join("; ") || `${audio} | ${soundItems} | ${afterCustom} | ${sWords.split("\n").filter((l) => /Play/.test(l)).join(" / ")}`);
+    // Sounds that wait for their thing (2026-12-31): made with the game's own types, read back from the made file.
+    check(/Wait until #ma_hey_spr_04_speaker has loaded\s+→ \d+/.test(sWords) && !/Wait until #ma_hey_spr_04_speaker has loaded[^\n]*→[^\n]*,/.test(sWords), "a sound on a thing waits until the thing has loaded, in the made file",
+      sWords.split("\n").filter((l) => /has loaded|on #ma_hey/.test(l)).join(" / "));
     // Choice kinds: yellow worked out or as written, a lifepath, an attribute check and payments, made as the
     // game's options are and read back with their tags.
     const kindsFile = path.join(proj, "kinds_test.quest.yaml");

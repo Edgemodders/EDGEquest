@@ -46,7 +46,7 @@ const stepWords = (s: StoryStep): string => {
     case "scene": return `scene ${s.scene}`;
     case "set": return `${s.add ? "add" : "set"} ${s.fact}${s.add ? ` ${s.value}` : s.value !== 1 ? ` to ${s.value}` : ""}`;
     case "music": return `music ${s.event}`;
-    case "sound": return `sound ${s.event}${s.on ? ` on ${s.on}` : ""}`;
+    case "sound": return `sound ${s.event}${s.on ? ` on ${s.on}, once it has loaded` : ""}`;
     case "done": return "the quest succeeds";
     case "failed": return "the quest fails";
   }

@@ -58,7 +58,7 @@ export interface PhaseProblem {
 
 type End = { node: Built; out: string };
 
-export async function writePhase(story: Story, files: Layout, inst: Instances, areaOf: AreaLookup, callerOf: (scene: string) => Contact | undefined = () => undefined, copies: Record<string, CopiedScene> = {}): Promise<{ root: Json; problems: PhaseProblem[] }> {
+export async function writePhase(story: Story, files: Layout, inst: Instances, areaOf: AreaLookup, callerOf: (scene: string) => Contact | undefined = () => undefined, copies: Record<string, CopiedScene> = {}, opts: { loadedTicks?: number } = {}): Promise<{ root: Json; problems: PhaseProblem[] }> {
   const g = new GraphBuilder(inst);
   const problems: PhaseProblem[] = [];
   const prefabs = new Set<string>();
@@ -189,8 +189,28 @@ export async function writePhase(story: Story, files: Layout, inst: Instances, a
           const type = handle(await inst.make("questAudioEventNodeType", {
             event: { $type: "audioAudEventStruct", event: cname(s.event) }, isMusic: music ? 1 : 0, isPlayer: music || on ? 0 : 1, ...(on ? { objectRef: entityRef(on) } : {}),
           }));
-          chain(await g.node("questAudioNodeDefinition", { type }, ["In"], ["Out"]));
-          break;
+          const sound = await g.node("questAudioNodeDefinition", { type }, ["In"], ["Out"]);
+          if (!on) {
+            chain(sound);
+            break;
+          }
+          // A sound on a thing plays only if the thing is loaded (in-game test 9, 2026-12-31): it waits until it has
+          // loaded, as q113 and q114 wait before theirs, on a branch of its own, so the beat goes on meanwhile and a
+          // thing that never loads cannot stop the quest (design, "Sounds that wait for their thing", agreed that day).
+          const loaded = await g.node("questPauseConditionNodeDefinition", {
+            condition: handle(await inst.make("questNodeLoadingCondition", { objectRef: nodeRef(on), inverted: 0 })),
+          }, ["In"], ["Out"]);
+          for (const t of tail) g.connect(t.node, t.out, loaded, "In");
+          let last = loaded;
+          if (opts.loadedTicks) {
+            const ticks = await g.node("questPauseConditionNodeDefinition", {
+              condition: handle(await inst.make("questTimeCondition", { type: handle(await inst.make("questTickDelay_ConditionType", { tickCount: opts.loadedTicks })) })),
+            }, ["In"], ["Out"]);
+            g.connect(loaded, "Out", ticks, "In");
+            last = ticks;
+          }
+          g.connect(last, "Out", sound, "In");
+          break; // the tail stays: the next step follows the step before, not the sound
         }
         case "done":
         case "failed": {
