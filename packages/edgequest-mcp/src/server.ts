@@ -67,12 +67,27 @@ async function getBridge(): Promise<BridgeClient> {
   return starting;
 }
 
-/** The cached index; built first when there is none (about 90 seconds, once per game version). */
+/** The build running now, which every call that needs the index waits for: one build, not one per call. */
+let building: Promise<QuestIndex> | undefined;
+
+/** The cached index; built first when there is none (a few minutes, once per game version). */
 async function index(): Promise<QuestIndex> {
   const cached = loadIndex(cacheDir);
   if (cached) return cached;
-  log("no quest index yet: building it from the game");
-  return buildIndex(await getBridge(), cacheDir, (m, d, t) => t !== undefined && d !== undefined && d % 500 === 0 && log(`${m} ${d}/${t}`));
+  return buildShared();
+}
+
+/** Builds the index, or waits for the build already running (EDGEweb's run of 2027-01-01 saw two side by side). */
+function buildShared(): Promise<QuestIndex> {
+  building ??= (async () => {
+    log("building the quest index from the game");
+    try {
+      return await buildIndex(await getBridge(), cacheDir, (m, d, t) => t !== undefined && d !== undefined && d % 500 === 0 && log(`${m} ${d}/${t}`));
+    } finally {
+      building = undefined;
+    }
+  })();
+  return building;
 }
 
 const text = (v: unknown): CallToolResult => ({ content: [{ type: "text", text: typeof v === "string" ? v : JSON.stringify(v, null, 2) }] });
@@ -125,7 +140,7 @@ server.registerTool(
   async ({ action }) => {
     try {
       if (action === "build") {
-        const idx = await buildIndex(await getBridge(), cacheDir);
+        const idx = await buildShared();
         return text({ built: true, seconds: idx.seconds, files: idx.files.length, journalEntries: Object.keys(idx.journal).length, failed: idx.failed.slice(0, 20) });
       }
       const idx = loadIndex(cacheDir);
