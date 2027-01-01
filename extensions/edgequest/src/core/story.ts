@@ -628,6 +628,36 @@ function readFact(v: unknown): { fact: string; value: number; add: boolean } | u
   return undefined;
 }
 
+/** A new happening file's text: the template New Happening starts from (H1, 2027-01-01). At V's apartment, at night,
+ *  on a chance: the radio's sound once it has loaded, then V's thought. */
+export function happeningTemplate(o: { title: string; id: string; author: string; area?: string }): string {
+  return `# EDGEquest happening file: a moment in the city that is not a quest. EDGEquest makes the game files from it.
+happening: ${o.title}
+id: ${o.id}
+author: ${o.author}
+description: A happening made by EDGEquest. Something small V notices at home at night.
+
+stage: { area: "${o.area || DefaultPlaceArea}" }   # where V arrives; any game trigger area works (Find Quest finds them)
+appears:                  # when it may appear; each line is optional
+  time: night             # day or night
+  chance: 50              # in a hundred, each time V arrives
+repeat: { every: 24 }     # game hours before it may come again, once V has left; or once
+
+beats:                    # what happens when V arrives; a choice can go: to another beat
+  arrival:
+    steps:
+      - sound: sa_airdrop_package_land
+        on: "#q001_v_radio"   # on V's radio, once it has loaded
+      - scene: thoughts
+
+scenes:
+  thoughts:
+    - V: What was that?
+      voice:
+        direction: Startled, then curious, thinking aloud.
+`;
+}
+
 /** A new story file's text: the template New Quest starts from. */
 export function storyTemplate(o: { title: string; id: string; author: string; type?: QuestType; objective?: string; place?: string; placeName?: string }): string {
   const place = o.placeName || "spot";

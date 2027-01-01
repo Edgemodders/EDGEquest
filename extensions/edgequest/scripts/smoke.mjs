@@ -245,6 +245,19 @@ try {
     // Sounds that wait for their thing (2026-12-31): made with the game's own types, read back from the made file.
     check(/Wait until #ma_hey_spr_04_speaker has loaded\s+→ \d+/.test(sWords) && !/Wait until #ma_hey_spr_04_speaker has loaded[^\n]*→[^\n]*,/.test(sWords) && /Wait until 10 frames pass/.test(sWords), "a sound on a thing waits until the thing has loaded, then 10 frames, in the made file",
       sWords.split("\n").filter((l) => /has loaded|frames pass|on #ma_hey/.test(l)).join(" / "));
+    // H1: New Happening's template made in the same project: its phase with the game's own types and no journal,
+    // read back from the made file; the .xl lists the phase and no journal.
+    const hpFile = path.join(proj, "hp_radio.happening.yaml");
+    fs.writeFileSync(hpFile, core.happeningTemplate({ title: "Radio static", id: "hp_radio", author: "edgequest" }));
+    const hm = await core.makeQuest(proj, hpFile, bridge, { index: idx, noCheck: true });
+    const hArchive = path.join(proj, "source", "archive", "mod", "edgequest", "hp_radio");
+    const hJson = hm.problems.length ? "" : (await bridge.fileToJson(path.join(hArchive, "hp_radio.questphase"))).json;
+    const hWords = hJson ? core.questMarkdown("hp", core.readQuestFile(JSON.parse(hJson))) : "";
+    const hXl = fs.existsSync(path.join(proj, "source", "resources", "hp_radio.archive.xl")) ? fs.readFileSync(path.join(proj, "source", "resources", "hp_radio.archive.xl"), "utf8") : "";
+    check(!hm.problems.length && !/Journal/.test(hWords) && /Wait until \(V is outside #mq000_tr_vs_apartment and the time is between 22:01 and 06:01\)/.test(hWords) && /Wait until V is inside #mq000_tr_vs_apartment/.test(hWords) && /Pick one of 2 at random/.test(hWords) && /1 day of game time pass/.test(hWords) &&
+      /mq000_pr_apartment/.test(hJson) && !fs.existsSync(path.join(hArchive, "hp_radio.journal")) && /hp_radio\.questphase/.test(hXl) && !/journal:|onscreens/.test(hXl),
+      "a happening is made as a phase with no journal: it appears at night while V is out of the stage, draws its chance as V arrives, and comes again a game day later",
+      hm.problems.map((x) => x.message).join("; ") || hWords.split("\n").filter((l) => /\*\*\d+\*\*/.test(l)).slice(0, 10).join(" / "));
     // Choice kinds: yellow worked out or as written, a lifepath, an attribute check and payments, made as the
     // game's options are and read back with their tags.
     const kindsFile = path.join(proj, "kinds_test.quest.yaml");

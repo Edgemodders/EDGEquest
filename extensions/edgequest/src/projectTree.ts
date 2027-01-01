@@ -7,7 +7,7 @@ import * as os from "os";
 import * as path from "path";
 import * as vscode from "vscode";
 import * as fs from "fs";
-import { StoryFileName, idOfStoryFile, isHappeningFile, newerInLibrary, type LibraryQuest, filterWords, matchesFilter, viewState, isProject, madeFilesOf, readStory, storyboard, storyChecklist, storyFilesIn, storyTemplate, beatNameFor, type ChecklistItem } from "./core";
+import { StoryFileName, happeningTemplate, idOfStoryFile, isHappeningFile, newerInLibrary, type LibraryQuest, filterWords, matchesFilter, viewState, isProject, madeFilesOf, readStory, storyboard, storyChecklist, storyFilesIn, storyTemplate, beatNameFor, type ChecklistItem } from "./core";
 
 type Node =
   | { kind: "project"; dir: string }
@@ -284,29 +284,32 @@ export class ProjectTree implements vscode.TreeDataProvider<Node>, vscode.Dispos
   }
 }
 
-/** New Quest: a story file from the template in a WolvenKit project, opened on the Storyboard. */
-export async function newQuest(tree: ProjectTree, author: () => string | undefined): Promise<void> {
+/** New Quest, or New Happening (H1): a story file from its template in a WolvenKit project, opened on the Storyboard. */
+export async function newQuest(tree: ProjectTree, author: () => string | undefined, happening = false): Promise<void> {
+  const what = happening ? "Happening" : "Quest";
   const projects = tree.projects();
   let project = projects[0];
   if (projects.length > 1) {
-    const pick = await vscode.window.showQuickPick(projects.map((d) => ({ label: path.basename(d), description: d, dir: d })), { title: "New Quest: which project?" });
+    const pick = await vscode.window.showQuickPick(projects.map((d) => ({ label: path.basename(d), description: d, dir: d })), { title: `New ${what}: which project?` });
     if (!pick) return;
     project = pick.dir;
   }
   if (!project) {
-    const picked = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, title: "New Quest: a WolvenKit project folder (the one holding its .cpmodproj)" });
+    const picked = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, title: `New ${what}: a WolvenKit project folder (the one holding its .cpmodproj)` });
     project = picked?.[0]?.fsPath ?? "";
     if (!project) return;
     if (!isProject(project)) return void vscode.window.showErrorMessage(`${project} is not a WolvenKit project: it has no .cpmodproj. Make one in REDcode or WolvenKit first.`);
   }
-  const title = await vscode.window.showInputBox({ title: "New Quest (1/2): its title", prompt: "The name the journal shows", placeHolder: "Lost Shard", validateInput: (v) => (v.trim() ? undefined : "The quest needs a title.") });
+  const title = happening
+    ? await vscode.window.showInputBox({ title: "New Happening (1/2): its name", prompt: "For you: a happening is not in the journal", placeHolder: "Radio static", validateInput: (v) => (v.trim() ? undefined : "The happening needs a name.") })
+    : await vscode.window.showInputBox({ title: "New Quest (1/2): its title", prompt: "The name the journal shows", placeHolder: "Lost Shard", validateInput: (v) => (v.trim() ? undefined : "The quest needs a title.") });
   if (!title) return;
-  const taken = storiesIn(project).map((f) => path.basename(f).replace(/\.quest\.yaml$/i, ""));
+  const taken = storiesIn(project).map((f) => idOfStoryFile(f));
   const id = await vscode.window.showInputBox({
-    title: "New Quest (2/2): its id",
+    title: `New ${what} (2/2): its id`,
     prompt: "Names its files and starts its facts: lower case letters, digits and _",
     value: beatNameFor(title, taken),
-    validateInput: (v) => (!/^[a-z][a-z0-9_]*$/.test(v) ? "Lower case letters, digits and _, starting with a letter." : taken.includes(v) ? "The project already has a quest with this id." : undefined),
+    validateInput: (v) => (!/^[a-z][a-z0-9_]*$/.test(v) ? "Lower case letters, digits and _, starting with a letter." : taken.includes(v) ? "The project already has a quest or happening with this id." : undefined),
   });
   if (!id) return;
   let who = author();
@@ -316,11 +319,13 @@ export async function newQuest(tree: ProjectTree, author: () => string | undefin
     if (!who) return;
     await vscode.workspace.getConfiguration("edgequest").update("author", who, vscode.ConfigurationTarget.Global);
   }
-  const file = path.join(project, `${id}.quest.yaml`);
-  fs.writeFileSync(file, storyTemplate({ title: title.trim(), id, author: who }), "utf8");
+  const file = path.join(project, `${id}.${happening ? "happening" : "quest"}.yaml`);
+  fs.writeFileSync(file, happening ? happeningTemplate({ title: title.trim(), id, author: who }) : storyTemplate({ title: title.trim(), id, author: who }), "utf8");
   tree.refresh();
   await vscode.commands.executeCommand("vscode.openWith", vscode.Uri.file(file), "edgequest.storyboard");
-  void vscode.window.showInformationMessage(`${title.trim()} starts from the template: a place, a scene with a choice and two endings. Its game files are being made; saving makes them again.`);
+  void vscode.window.showInformationMessage(happening
+    ? `${title.trim()} starts from the template: at V's apartment at night, on a chance, a sound on the radio and V's thought. Its game files are being made; saving makes them again.`
+    : `${title.trim()} starts from the template: a place, a scene with a choice and two endings. Its game files are being made; saving makes them again.`);
   await vscode.commands.executeCommand("edgequest.make", vscode.Uri.file(file));
   tree.refresh();
 }

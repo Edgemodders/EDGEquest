@@ -52,6 +52,7 @@
     "onView:edgequest.library",
     "onCommand:edgequest.library.setUp",
     "onCommand:edgequest.newQuest",
+    "onCommand:edgequest.newHappening",
     "onCommand:edgequest.refreshProjects"
   ],
   "edgemodders": {
@@ -290,6 +291,12 @@
         "icon": "$(add)"
       },
       {
+        "command": "edgequest.newHappening",
+        "title": "New Happening...",
+        "category": "EDGEquest",
+        "icon": "$(sparkle)"
+      },
+      {
         "command": "edgequest.refreshProjects",
         "title": "Refresh",
         "category": "EDGEquest",
@@ -439,6 +446,11 @@
           "command": "edgequest.newQuest",
           "when": "view == edgequest.project",
           "group": "navigation@1"
+        },
+        {
+          "command": "edgequest.newHappening",
+          "when": "view == edgequest.project",
+          "group": "1_new@1"
         },
         {
           "command": "edgequest.refreshProjects",

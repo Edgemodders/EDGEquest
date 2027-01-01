@@ -20,7 +20,7 @@ import {
   voiceArchiveDir, voiceFile, vscodeUserSettings, addBeat, beatNameFor, convertToBeats, deleteBeat, isProject, makeQuest, optionPath, renameObjective, setChoiceGo, setOption, setLineVoice, setPath, setThen,
   setTodoDone, storyTemplate, insertItem, moveItem, removeItem, addScene, setCall, addCopy, addStep, copyName, copyWords, readGameScene, setExit, contactName, gameContacts, writeSpeakingFiles, type QuestIndex, type SettingsReader,
   libraryRoot, libraryQuests, addQuestToProject, newerInLibrary, storyFilesIn, QuestThereError,
-  chooseSector, findBox, gamePlaces, placeAt, storyPlaces, type QuestPlace, answerFree,
+  chooseSector, findBox, gamePlaces, placeAt, storyPlaces, type QuestPlace, answerFree, StoryFileName, idOfStoryFile, happeningTemplate,
 } from "../../../extensions/edgequest/src/core";
 
 declare const __VERSION__: string;
@@ -263,13 +263,13 @@ server.registerTool(
     description:
       "A .quest or .questphase in plain words: every step in reading order (wait until, if, set fact, journal, scene, phase, spawn and so on) with where it leads, " +
       "then the facts it sets and tests, its journal entries, the scenes and phases it plays, and the NodeRefs it uses. Also which quest it belongs to and which files play it, from the index when built. " +
-      "For a story file (file: <id>.quest.yaml), its beats instead: the Storyboard in words, each beat with its objective and steps and where it goes on to, with the choice that leads there.",
+      "For a story file (file: <id>.quest.yaml, or a happening's <id>.happening.yaml), its beats instead: the Storyboard in words, each beat with its objective (a happening's beats by name) and steps and where it goes on to, with the choice that leads there.",
     annotations: READ,
     inputSchema: { ...Source, limit: z.number().int().min(20).max(5000).default(400).describe("The most step lines to list.") },
   },
   async ({ path: p, file, limit }) => {
     try {
-      if (file?.toLowerCase().endsWith(".quest.yaml")) {
+      if (file && StoryFileName.test(file)) {
         const read = readStory(fs.readFileSync(file, "utf8"));
         if (!read.story) return text(`The story file has problems:\n${read.problems.map((x) => `- ${x.line ? `line ${x.line}, ` : ""}${x.at}: ${x.message}`).join("\n")}`);
         const list = storyChecklist(fs.readFileSync(file, "utf8"), path.dirname(file), cacheDir).items;
@@ -330,7 +330,7 @@ server.registerTool(
     try {
       const idx = await index();
       let places: QuestPlace[];
-      if (file?.toLowerCase().endsWith(".quest.yaml")) {
+      if (file && StoryFileName.test(file)) {
         const read = readStory(fs.readFileSync(file, "utf8"));
         if (!read.story) return text(`The story file has problems:\n${read.problems.map((x) => `- ${x.line ? `line ${x.line}, ` : ""}${x.at}: ${x.message}`).join("\n")}`);
         places = storyPlaces(read.story, idx);
@@ -400,8 +400,8 @@ server.registerTool(
   async ({ story, project }) => {
     try {
       if (!story && !project) throw new Error("Give story (a .quest.yaml) or project (a WolvenKit project folder).");
-      const files = story ? [story] : fs.readdirSync(project!).filter((n) => n.toLowerCase().endsWith(".quest.yaml")).map((n) => path.join(project!, n));
-      if (!files.length) return text(`No story files (*.quest.yaml) at the top of ${project}.`);
+      const files = story ? [story] : fs.readdirSync(project!).filter((n) => StoryFileName.test(n)).map((n) => path.join(project!, n));
+      if (!files.length) return text(`No story files (*.quest.yaml or *.happening.yaml) at the top of ${project}.`);
       const parts: string[] = [];
       for (const f of files) {
         if (!fs.existsSync(f)) throw new Error(`No such file: ${f}`);
@@ -495,6 +495,9 @@ const StoryFormat =
   "beats (name: { objective, marker?, steps: [ { arrive: <place> } | { wait: <seconds> } | { scene: <name> } | { set: <fact> } | { music: <music cue event> } | { sound: <sound event>, on?: \"<a world NodeRef>\" } | done | failed ], next? }), " +
   "scenes (name: [ { V: <line>, voice?: { direction, say } } | { choice: { <option text>: [ ...items, { go: <beat> } ] | { main?: yes|no, lifepath?: corpo|nomad|streetkid, check?: { body|intelligence|reflexes|tech|cool: easy|medium|hard|impossible }, pay?: <eddies>|<difficulty>, then: [ ...items ] } } } | { set: <fact> } | { sound: <sound event> } ], or a phone call: { call: <who, from quest_contacts>, retry?: <seconds until a rejected call rings again, 60>, lines: [ ...items, with { <who>: <line> } for the caller's lines ] }, or a copied game scene: { copy: <game path>, entry?: <way in>, exits?: { <way out>: <beat> }, at?: V|\"#<NodeRef>\" }, from quest_copy_scene) and todo (the checklist). " +
   "Beats run in order (next: <beat> goes elsewhere, next: none stops there); a choice's go: sends the quest to another beat; done or failed, last in a beat, ends the quest. An option that goes to a beat or sets a fact shows yellow, as the game marks options that move the story on; main: says otherwise. lifepath (only that lifepath sees it), check (locked below the level) and pay (taken on choosing) put the game's blue tag in front of it, one per option, and every choice keeps one option open to all. A line may carry ElevenLabs v3 tags ([whispers], [sighs]): they are spoken and left out of the subtitle (quote a line that starts with [). A line's voice says how it is spoken: direction in plain words, and say only when the spoken words differ from the subtitle (say wins over the line when set). " +
+  "A happening file (<project>\\<id>.happening.yaml, a scripted moment in the city that is not a quest: no journal, no places) holds instead: happening (its name), id, author, description, stage: { area: \"#<game trigger area>\" } (where V arrives), " +
+  "appears: { near?: \"#<trigger area V must be in>\", time?: day|night, after?: <fact>, until?: <fact>, chance?: <1 to 100, drawn as V arrives>, called?: yes (waits for <id>_start) }, repeat: once | { every: <game hours, 24> }, " +
+  "beats (name: { steps, next? }, no objective or marker, no arrive, done or failed: it begins when V arrives in its stage) and scenes as above. It appears only while V is out of its stage, plays its beats when V arrives, and comes again after repeat: once V has left. " +
   "music starts or stops one of the game's music cues (mus_<quest>_..._START, then its _STOP); sound plays a game sound event, or a custom sound made with EDGEwave (edgewave_<name>), on V, or in a beat's step on a thing in the world with on: \"#<NodeRef>\" (only while it is loaded). EDGEwave's MCP tools sound_events and sound_custom find and make them; a name that is neither the game's nor the project's gets a checklist item.";
 
 server.registerTool(
@@ -502,27 +505,29 @@ server.registerTool(
   {
     description:
       "Starts a new quest in a WolvenKit project: writes its story file (<project>\\<id>.quest.yaml), from EDGEquest's template (a place, a scene with a choice, two endings) or from the text you give, " +
+      "or with kind: happening a happening file (<id>.happening.yaml: at V's apartment at night on a chance, a sound on the radio and V's thought), " +
       "and returns it with its beats, its problems and what is left on its checklist. Then change it with quest_edit, or write the file directly, and make its game files with quest_make. " + StoryFormat,
     annotations: PROJECT,
     inputSchema: {
       project: z.string().describe("The WolvenKit project folder (the one holding its .cpmodproj)."),
-      title: z.string().describe("The quest's title, as the journal shows it."),
+      title: z.string().describe("The quest's title, as the journal shows it; a happening's name."),
+      kind: z.enum(["quest", "happening"]).default("quest").describe("quest, or happening: a scripted moment in the city that is not a quest (H1)."),
       id: z.string().optional().describe("Lower case letters, digits and _: names its files and starts its facts. Default: from the title."),
       author: z.string().describe("The modder's name, lower case: the files go in mod\\<author>\\<id>."),
       text: z.string().optional().describe("The whole story file to write instead of the template, for a quest written from a description."),
       make: z.boolean().default(false).describe("Make the game files right away."),
     },
   },
-  async ({ project, title, id, author, text: given, make }) => {
+  async ({ project, title, kind, id, author, text: given, make }) => {
     try {
       if (!isProject(project)) throw new Error(`${project} is not a WolvenKit project (no .cpmodproj).`);
-      const taken = fs.readdirSync(project).filter((n) => n.toLowerCase().endsWith(".quest.yaml")).map((n) => n.replace(/\.quest\.yaml$/i, ""));
+      const taken = fs.readdirSync(project).filter((n) => StoryFileName.test(n)).map((n) => idOfStoryFile(n));
       const qid = id ?? beatNameFor(title, taken);
       if (!/^[a-z][a-z0-9_]*$/.test(qid)) throw new Error(`The id "${qid}" must be lower case letters, digits and _, starting with a letter.`);
       if (!/^[a-z][a-z0-9_]*$/.test(author)) throw new Error(`The author "${author}" must be lower case letters, digits and _, starting with a letter.`);
-      const file = path.join(project, `${qid}.quest.yaml`);
-      if (fs.existsSync(file)) throw new Error(`${file} exists already: change it with quest_edit.`);
-      fs.writeFileSync(file, given ?? storyTemplate({ title, id: qid, author }), "utf8");
+      if (taken.includes(qid)) throw new Error(`The project already has a quest or happening with the id ${qid}: change it with quest_edit.`);
+      const file = path.join(project, `${qid}.${kind === "happening" ? "happening" : "quest"}.yaml`);
+      fs.writeFileSync(file, given ?? (kind === "happening" ? happeningTemplate({ title, id: qid, author }) : storyTemplate({ title, id: qid, author })), "utf8");
       const made = make ? `\n\n${await makeStory(file)}` : "";
       return text(`${storySummary(file)}${made}\n\nThe file as written:\n\n\`\`\`yaml\n${fs.readFileSync(file, "utf8")}\`\`\``);
     } catch (e) {

@@ -114,6 +114,13 @@ const areaOf = (index: QuestIndex | undefined, ref: string | undefined): QuestPl
 
 /** A story's places, each with its marker and the area V arrives in (its own, or the one the game uses with the marker). */
 export function storyPlaces(story: Story, index: QuestIndex | undefined): QuestPlace[] {
+  // A happening (H1): its stage, where V arrives, and the near: area it waits for.
+  if (story.happening) {
+    const h = story.happening, beats = story.beats.map((b) => ({ name: b.name, objective: b.objective || b.name }));
+    const stage: QuestPlace = { id: "stage", name: "stage", beats, ...(areaOf(index, h.stage.area) ? { area: areaOf(index, h.stage.area) } : {}) };
+    const near = h.appears.near ? [{ id: "near", name: "near", beats: [], ...(areaOf(index, h.appears.near) ? { area: areaOf(index, h.appears.near) } : {}) } as QuestPlace] : [];
+    return [stage, ...near];
+  }
   return [...story.places.values()].map((p) => {
     const pin = index?.places?.[p.marker];
     const beats = story.beats.filter((b) => b.marker === p.name || b.steps.some((s) => s.kind === "arrive" && s.place === p.name)).map((b) => ({ name: b.name, objective: b.objective }));

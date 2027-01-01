@@ -446,6 +446,7 @@ export function activate(context: vscode.ExtensionContext): EDGEquestApi {
     maker,
     projectView,
     vscode.commands.registerCommand("edgequest.newQuest", () => newQuest(projects, () => settings("edgequest.author"))),
+    vscode.commands.registerCommand("edgequest.newHappening", () => newQuest(projects, () => settings("edgequest.author"), true)),
     vscode.commands.registerCommand("edgequest.refreshProjects", () => projects.refresh()),
     projects,
     vscode.commands.registerCommand("edgequest.openMadeFile", (n?: { file?: string; story?: string }) => n?.file && n.story && openMade(n.file, n.story)),

@@ -73,10 +73,12 @@ const endsQuest = (beat: unknown): boolean => {
 export function addBeat(text: string, objective: string, after?: string): { text: string; name: string } {
   const doc = parse(text);
   const beats = beatsOf(doc);
-  if (!objective.trim()) throw new StoryEditError("A beat needs its objective.");
+  // A happening's beat has no objective (H1): the words name it.
+  const happening = isMap(doc.contents) && doc.contents.has("happening");
+  if (!objective.trim()) throw new StoryEditError(happening ? "A beat needs a name." : "A beat needs its objective.");
   const name = beatNameFor(objective, beats.items.map(keyOf));
   const value = new YAMLMap();
-  value.set("objective", objective.trim());
+  if (!happening) value.set("objective", objective.trim());
   value.set("steps", new YAMLSeq());
   const at = after === undefined ? beats.items.length : beats.items.findIndex((p) => keyOf(p) === after) + 1;
   if (after !== undefined && at === 0) throw new StoryEditError(`There is no beat ${after}.`);
