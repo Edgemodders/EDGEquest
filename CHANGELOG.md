@@ -27,7 +27,7 @@ What changed in EDGEquest, newest first. Add a line under **Unreleased** in the 
 
 **Changed**
 
-- A beat's sound on a thing in the world (`on:`) now waits until that thing has loaded, as the game's own quests do, so it plays when V comes near instead of being lost; the beat's next steps go on meanwhile.
+- A beat's sound on a thing in the world (`on:`) now waits until that thing has loaded, as the game's own quests do, so it plays when V comes near instead of being lost, and after a loading screen it comes once the game lets sounds play again; the beat's next steps go on meanwhile.
 - Game Quests shows the moving line under its title while it reads the game and while it builds the quest index, as the other EDGE tools' views do.
 - While a search or a filter is on, its button is filled: the magnifier on Game Quests, the funnel on Game Quests and Project, as in the other EDGE tools.
 - A folder or row you fold while a search or a filter is on stays folded, through new words and after Clear, until a new filter finds something in it.

@@ -639,7 +639,7 @@ check(/madeWatchGlob = "source\/\{archive,resources\}\/\*\*"/.test(tree) && /mad
     const q = core.readQuestFile(core.cr2wJson((await core.writePhase(s, core.layout(s), inst, () => undefined, undefined, {}, opts)).root));
     return core.steps(q.graph, q.handles);
   };
-  const list = await stepsOf({});
+  const list = await stepsOf({ loadedTicks: 0 });
   const by = (re) => list.find((x) => re.test(x.text));
   const next = (st) => st.next.map((n) => list.find((x) => x.id === n.node)?.text ?? "?");
   const before = by(/before to 1/), loaded = by(/#q001_v_radio has loaded/), onRadio = by(/Play sound sa_airdrop_package_land on #q001_v_radio/), onV = by(/Play sound sa_airdrop_package_land on V/);
@@ -647,10 +647,10 @@ check(/madeWatchGlob = "source\/\{archive,resources\}\/\*\*"/.test(tree) && /mad
   check(next(before).some((t) => /has loaded/.test(t)) && next(before).some((t) => /after to 1/.test(t)), "the step before leads both to the wait and to the next step: the beat goes on", next(before).join(" | "));
   check(next(loaded).length === 1 && /on #q001_v_radio/.test(next(loaded)[0]) && onRadio.next.length === 0, "the wait leads to the sound, and the branch ends there", `${next(loaded).join()} / ${onRadio.next.length}`);
   check(!list.some((x) => /has loaded/.test(x.text) && next(x).some((t) => /on V/.test(t))), "a sound on V does not wait");
-  const probe = await stepsOf({ loadedTicks: 10 });
+  const probe = await stepsOf({});
   const pl = probe.find((x) => /has loaded/.test(x.text));
   const after = pl && probe.find((x) => x.id === pl.next[0]?.node);
-  check(/10 frames pass/.test(after?.text ?? "") && /on #q001_v_radio/.test(probe.find((x) => x.id === after?.next[0]?.node)?.text ?? ""), "with loadedTicks (the loading-screen probe), a frame wait between the load and the sound", after?.text);
+  check(/10 frames pass/.test(after?.text ?? "") && /on #q001_v_radio/.test(probe.find((x) => x.id === after?.next[0]?.node)?.text ?? ""), "by default, 10 frames between the load and the sound (frames do not pass while the game is loading: EDGEweb's probe)", after?.text);
 }
 
 // Connect an Assistant: its own file, ported from EDGEfx's tests.

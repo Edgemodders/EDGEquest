@@ -58,6 +58,9 @@ export interface PhaseProblem {
 
 type End = { node: Built; out: string };
 
+/** Frames a sound on a thing waits after the thing has loaded (design, "Sounds that wait for their thing"). */
+export const SoundLoadedTicks = 10;
+
 export async function writePhase(story: Story, files: Layout, inst: Instances, areaOf: AreaLookup, callerOf: (scene: string) => Contact | undefined = () => undefined, copies: Record<string, CopiedScene> = {}, opts: { loadedTicks?: number } = {}): Promise<{ root: Json; problems: PhaseProblem[] }> {
   const g = new GraphBuilder(inst);
   const problems: PhaseProblem[] = [];
@@ -202,9 +205,13 @@ export async function writePhase(story: Story, files: Layout, inst: Instances, a
           }, ["In"], ["Out"]);
           for (const t of tail) g.connect(t.node, t.out, loaded, "In");
           let last = loaded;
-          if (opts.loadedTicks) {
+          // Then a few frames: frames do not pass while the game is loading, so after a load the sound comes just
+          // after the game unpauses sound instead of into that pause (EDGEweb's probe of 2026-12-31: 0.34 s after it,
+          // the picture 1.5 s later; walking in, about a third of a second).
+          const frames = opts.loadedTicks ?? SoundLoadedTicks;
+          if (frames > 0) {
             const ticks = await g.node("questPauseConditionNodeDefinition", {
-              condition: handle(await inst.make("questTimeCondition", { type: handle(await inst.make("questTickDelay_ConditionType", { tickCount: opts.loadedTicks })) })),
+              condition: handle(await inst.make("questTimeCondition", { type: handle(await inst.make("questTickDelay_ConditionType", { tickCount: frames })) })),
             }, ["In"], ["Out"]);
             g.connect(loaded, "Out", ticks, "In");
             last = ticks;

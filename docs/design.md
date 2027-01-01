@@ -329,7 +329,7 @@ Nothing new is needed from REDcode for this. A wish to post on #35 before REDcod
 ### Decisions (agreed 2026-12-31)
 
 1. Put the wait and the sound on a branch of their own, so the beat goes on and a thing that never loads cannot stop the quest? **Recommended: yes.** The other way, the beat waits in line as q113 does, holds the quest on a wrong NodeRef for good.
-2. Probe the loading screen first, and add a frame wait after "has loaded" only if the probe shows it keeps the sound out of the loading screen? **Recommended: yes.**
+2. Probe the loading screen first, and add a frame wait after "has loaded" only if the probe shows it keeps the sound out of the loading screen? **Recommended: yes.** **The probe, 2026-12-31 (EDGEweb's run):** without a frame wait, a save loaded inside the apartment posted the sound while the game still held sounds paused, 3.9 to 5.8 s before the picture; with 10 frames it posted 0.34 s after the game unpaused sound (frames do not pass while loading), 1.5 s before the picture. So make writes 10 frames after the load (`SoundLoadedTicks`; walking in, about a third of a second). Not done: a wait of 60 to 120 frames, which would land after the picture but delay every such sound by seconds in normal play.
 3. Ship it in 0.2.0 if EDGEweb's runs pass it before the release, else in the next? **Recommended: yes**: it is small, and it mends what test 9 found in a 0.2.0 feature.
 
 ## Happenings

@@ -55,8 +55,8 @@ export interface MakeOptions {
   cacheDir?: string;
   /** Skip quest_check (tests). */
   noCheck?: boolean;
-  /** Game frames to wait after a sound's thing has loaded, before the sound: for the loading-screen probe of
-   *  "Sounds that wait for their thing" (2026-12-31); none unless asked. */
+  /** Game frames a sound on a thing waits after the thing has loaded (10 unless given; 0 for none): "Sounds that
+   *  wait for their thing", decided on EDGEweb's loading-screen probe of 2026-12-31. */
   loadedTicks?: number;
 }
 
