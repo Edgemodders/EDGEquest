@@ -5,7 +5,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
-import { WikiBase, WikiHome, WikiPages, wikiPageForTab, addCopy, addStep, copyName, copyWords, readGameScene, storyFilesIn, readStory, contactName, gameContacts, BridgeClient, SharedBridge, type BridgeRequester, buildIndex, checkMarkdown, checkQuestMod, defaultCacheDir, modFromArchive, modFromFolder, findQuests, isGameFolder, isIndexCurrent, listGameFiles, loadIndex, resolveBridge, resolveGame, writeSpeakingFiles, type GameChoice, type QuestIndex, type SpeakingRequest, type SpeakingResult } from "./core";
+import { answerFree, WikiBase, WikiHome, WikiPages, wikiPageForTab, addCopy, addStep, copyName, copyWords, readGameScene, storyFilesIn, readStory, contactName, gameContacts, BridgeClient, SharedBridge, type BridgeRequester, buildIndex, checkMarkdown, checkQuestMod, defaultCacheDir, modFromArchive, modFromFolder, findQuests, isGameFolder, isIndexCurrent, listGameFiles, loadIndex, resolveBridge, resolveGame, writeSpeakingFiles, type GameChoice, type QuestIndex, type SpeakingRequest, type SpeakingResult } from "./core";
 import { isStoryFile, madeFiles, QuestMaker } from "./making";
 import { newQuest, ProjectTree } from "./projectTree";
 import { openRaw, QuestPages } from "./questPage";
@@ -99,7 +99,8 @@ async function getBridge(game: GameChoice): Promise<BridgeClient | undefined> {
   const choice = resolveBridge(settings);
   if (!choice) return undefined;
   log(`Starting REDbridge from ${choice.exe} (${choice.from}) for ${game.path}`);
-  const b = new BridgeClient({ exe: choice.exe, gamePath: game.path, dotnetRoot: choice.dotnetRoot });
+  // Ends after 30 minutes without a call and starts again at the next (EDGEquest #14, as REDcode's windows do).
+  const b = new BridgeClient({ exe: choice.exe, gamePath: game.path, dotnetRoot: choice.dotnetRoot, idleMs: 30 * 60_000 });
   b.on("log", (line: string) => output.appendLine(`  bridge | ${line}`));
   b.on("exit", (code: number | null) => log(`REDbridge exited (${code}); it restarts when needed`));
   b.on("error", (e: Error) => log(`REDbridge could not start: ${e.message}`));
@@ -324,6 +325,8 @@ export function activate(context: vscode.ExtensionContext): EDGEquestApi {
   // An F5 window leaves the file alone, so a development build never changes the server the modder's assistant runs.
   if (context.extensionMode !== vscode.ExtensionMode.Development) installServer(context.extensionPath, log);
   context.subscriptions.push(...registerWithEditor(String(context.extension.packageJSON.version), log));
+  // REDcode's Stop REDbridge: EDGEquest's own REDbridge ends when it is not in use (#14). REDcode's shared one is REDcode's.
+  context.subscriptions.push(answerFree(() => ownBridge, () => vscode.workspace.name, log));
   tree = new QuestTree();
   view = vscode.window.createTreeView("edgequest.gameQuests", { treeDataProvider: tree, showCollapseAll: true });
   view.onDidExpandElement((e) => tree.folderOpened(e.element as TreeNode, true));

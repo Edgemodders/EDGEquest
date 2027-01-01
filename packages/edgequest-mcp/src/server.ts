@@ -20,7 +20,7 @@ import {
   voiceArchiveDir, voiceFile, vscodeUserSettings, addBeat, beatNameFor, convertToBeats, deleteBeat, isProject, makeQuest, optionPath, renameObjective, setChoiceGo, setOption, setLineVoice, setPath, setThen,
   setTodoDone, storyTemplate, insertItem, moveItem, removeItem, addScene, setCall, addCopy, addStep, copyName, copyWords, readGameScene, setExit, contactName, gameContacts, writeSpeakingFiles, type QuestIndex, type SettingsReader,
   libraryRoot, libraryQuests, addQuestToProject, newerInLibrary, storyFilesIn, QuestThereError,
-  chooseSector, findBox, gamePlaces, placeAt, storyPlaces, type QuestPlace,
+  chooseSector, findBox, gamePlaces, placeAt, storyPlaces, type QuestPlace, answerFree,
 } from "../../../extensions/edgequest/src/core";
 
 declare const __VERSION__: string;
@@ -54,7 +54,8 @@ async function getBridge(): Promise<BridgeClient> {
     const choice = resolveBridge(settings);
     if (!choice) throw new Error("REDbridge.exe not found. Pass --bridge, set REDBRIDGE_EXE, or set edgequest.bridgePath or redcode.bridgePath in VS Code. REDcode's Install REDbridge command fetches it.");
     log(`starting ${choice.exe} for ${game.path}`);
-    const b = new BridgeClient({ exe: choice.exe, gamePath: game.path, dotnetRoot: choice.dotnetRoot });
+    // Ends after 15 minutes without a call and starts again at the next (EDGEquest #14, as redcode-mcp does).
+    const b = new BridgeClient({ exe: choice.exe, gamePath: game.path, dotnetRoot: choice.dotnetRoot, idleMs: 15 * 60_000 });
     b.on("log", (line: string) => log(`bridge | ${line}`));
     b.on("exit", () => (bridge = undefined));
     b.start();
@@ -729,6 +730,8 @@ server.registerTool(
 );
 
 async function main(): Promise<void> {
+  // REDcode's Stop REDbridge: this assistant's REDbridge ends when it is not in use (#14).
+  answerFree(() => bridge, () => "assistant", log);
   await server.connect(new StdioServerTransport());
   log(`${__VERSION__} ready (cache ${cacheDir})`);
   const stop = () => {

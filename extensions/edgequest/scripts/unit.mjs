@@ -653,6 +653,38 @@ check(/madeWatchGlob = "source\/\{archive,resources\}\/\*\*"/.test(tree) && /mad
   check(/10 frames pass/.test(after?.text ?? "") && /on #q001_v_radio/.test(probe.find((x) => x.id === after?.next[0]?.node)?.text ?? ""), "by default, 10 frames between the load and the sound (frames do not pass while the game is loading: EDGEweb's probe)", after?.text);
 }
 
+// Stop REDbridge (#14): the answer to REDcode's request, with stand-in clients and a scratch state folder.
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "edgequest-free-"));
+  try {
+    const ask = (id, at = new Date().toISOString()) => {
+      fs.mkdirSync(path.join(dir, "free", id), { recursive: true });
+      fs.writeFileSync(path.join(dir, "free-request.json"), JSON.stringify({ id, at, pid: 1 }));
+    };
+    const client = (result, pid = 4711) => ({ pid, asked: [], free(q) { this.asked.push(q); return result; } });
+    const answerOf = (id, pid = 4711) => { try { return JSON.parse(fs.readFileSync(path.join(dir, "free", id, `${pid}.json`), "utf8")); } catch { return undefined; } };
+    const seen = { id: "" };
+    const idle = client("freed");
+    ask("12-1");
+    const a = core.answerFreeRequest(idle, "MyMod", seen, dir);
+    check(a?.result === "freed" && idle.asked[0] === 5000 && JSON.stringify(answerOf("12-1")) === JSON.stringify({ pid: 4711, tool: "EDGEquest", where: "MyMod", result: "freed" }), "Stop REDbridge: an unused REDbridge is ended and the answer written as REDcode reads it");
+    check(core.answerFreeRequest(client("freed"), "MyMod", seen, dir) === undefined, "a request already answered is left out");
+    ask("12-2");
+    check(core.answerFreeRequest(client("busy", 5), "assistant", seen, dir)?.result === "busy" && answerOf("12-2", 5)?.where === "assistant", "a REDbridge in use answers busy");
+    ask("12-3");
+    check(core.answerFreeRequest(client("off"), "x", seen, dir) === undefined && !fs.existsSync(path.join(dir, "free", "12-3", "4711.json")), "no REDbridge running: no answer");
+    ask("12-4", new Date(Date.now() - 60_000).toISOString());
+    check(core.answerFreeRequest(client("freed"), "x", seen, dir) === undefined, "a request older than 10 seconds is left out");
+    ask("bad id!");
+    check(core.answerFreeRequest(client("freed"), "x", { id: "" }, dir) === undefined, "an id with other than letters, digits, - and _ is left out");
+    ask("12-5");
+    check(core.answerFreeRequest(undefined, "x", { id: "" }, dir) === undefined, "with no REDbridge of its own (REDcode's shared one), EDGEquest does not answer");
+    check(new core.SharedBridge({ running: true, request: async () => ({}) }).free() === "off", "REDcode's shared REDbridge is never ended by EDGEquest");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 // Connect an Assistant: its own file, ported from EDGEfx's tests.
 await (await import("./unit-connect.mjs")).connectChecks(core, check);
 

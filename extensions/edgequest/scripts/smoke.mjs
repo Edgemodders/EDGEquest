@@ -283,6 +283,26 @@ try {
   } finally {
     fs.rmSync(speak, { recursive: true, force: true });
   }
+
+  // #14: a REDbridge of EDGEquest's own ends when idle or asked (Stop REDbridge), and starts again at the next call.
+  // A second process with no game loaded, so it starts in seconds.
+  const spare = new core.BridgeClient({ exe: choice.exe, dotnetRoot: choice.dotnetRoot, idleMs: 2000 });
+  try {
+    spare.start();
+    await spare.info();
+    const first = spare.pid;
+    await new Promise((r) => setTimeout(r, 3500));
+    const slept = spare.pid === undefined && spare.running;
+    const again = (await spare.info()).version;
+    const second = spare.pid;
+    const freed = spare.free(0);
+    const gone = spare.pid === undefined && spare.running;
+    await spare.info();
+    check(!!first && slept && !!again && !!second && second !== first && freed === "freed" && gone && !!spare.pid && spare.pid !== second,
+      "a REDbridge of EDGEquest's own ends after its idle time and when Stop REDbridge asks, and starts again at the next call", `${first} > ${second} > ${spare.pid}, ${freed}`);
+  } finally {
+    spare.stop();
+  }
 } catch (e) {
   check(false, "smoke test", e instanceof Error ? e.message : String(e));
 } finally {

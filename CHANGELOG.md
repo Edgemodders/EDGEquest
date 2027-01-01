@@ -54,6 +54,7 @@ What changed in EDGEquest, newest first. Add a line under **Unreleased** in the 
 
 **Other**
 
+- A REDbridge that EDGEquest starts itself ends after 30 minutes without use (15 in the MCP server for assistants) and when REDcode's **Stop REDbridge** asks, and starts again by itself at the next need: each one holds about 1 GB (https://github.com/Edgemodders/EDGEquest/issues/14). When EDGEquest uses REDcode's REDbridge, REDcode looks after it.
 - `quest_make`'s description names REDcode's button by its new name, Pack and Play.
 - The quest index is built again once after updating (a few minutes, in the background), as it now keeps each trigger area's shape and sector.
 
