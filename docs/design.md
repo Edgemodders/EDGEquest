@@ -373,13 +373,45 @@ What EDGEbuilder would build for a stage (asked on [EDGEbuilder #3](https://gith
 | H3 | Groups (one of several happenings shows at a time, and they take turns) and quests that switch happenings | H2 |
 | H4 | Around V: `arrive:` with vehicles and people near V; an AV arrival through REDnode | TweakXL records; REDnode and Q7 for an AV |
 
-### H1: questions for the owner (written 2026-12-31, for the morning)
+### H1: decisions (written 2026-12-31; agreed 2027-01-01)
+
+**The owner, 2027-01-01: "Yes to all three H1 questions with your recommendations."** H1 is built on the branch `h1-happenings` and merged into main once 0.2.0 is out.
 
 H1 is agreed to come right after Q2, whose last parts are built and wait only on tests and 0.2.0. What H1 uses beyond the file itself is still the proposal above. Three questions, each with a recommendation:
 
 1. **When:** start H1 now on a branch, and merge it into main once 0.2.0 is out, so 0.2.0's build does not change under its last tests? **Recommended: yes.**
 2. **Words:** take H1's words as proposed: `appears: { near, time, after, until, chance, called }`, `repeat: once` or `{ every: <game hours> }` (24 h when not given), and the wait `gone` (V outside the area); `seen` waits for H2, which brings people to look at? **Recommended: yes**, with `chance:` as a whole number from 1 to 100 per visit.
 3. **What plays when V arrives:** the steps quests already have (sounds and music, a scene with V alone, a phone call, a fact), and no people until H2's stage? **Recommended: yes**: everything H1 needs is built and tested in quests.
+
+### H1: how it is built (2027-01-01)
+
+The file, with the agreed words:
+
+```yaml
+happening: Radio static        # its name
+id: hp_radio                   # also the prefix of its facts
+author: me
+stage: { area: "#mq000_tr_vs_apartment" }   # a game trigger area: where V arrives, and where V must be out of
+appears: { near: "#...", time: night, after: <fact>, until: <fact>, chance: 30, called: yes }   # each one optional
+repeat: { every: 24 }          # game hours; or once
+beats:
+  arrival:
+    steps: [ { sound: sa_airdrop_package_land, on: "#q001_v_radio" }, { scene: thoughts } ]
+scenes: { thoughts: [ ... ] }  # as in quests
+```
+
+What make writes, one phase under the root quest (ArchiveXL `quest.phases`, as for quests), with no journal:
+
+| Part | Made from the game's own nodes (read 2026-11-02 and 2027-01-01 in `base\open_world\city_scenes`) |
+|---|---|
+| Stopped for good | `until:` set: the happening ends (a fact condition at the loop's start) |
+| Appears out of sight | One wait on everything `appears:` asks, together (`questLogicalCondition` AND): V outside the stage's area, V inside `near:`, `time:` (`questTimePeriod_ConditionType`: day 06:02 to 22:00, night 22:01 to 06:01, as the city scenes use), `after:` set, `called:` (`<id>_start` set) |
+| Chance | A `questRandomizerNodeDefinition` with weights `chance` and `100 − chance` (sockets `Out1`, `Out2`); the other way waits until V leaves the `near:` area (or the stage's) and starts again, so each visit draws once |
+| V arrives | V inside the stage's area (`questTriggerCondition` IsInside), then the beats as in a quest, with `go:` from choices |
+| After | `repeat: once` ends it; `every: N` waits N game hours (`questGameTimeDelay_ConditionType`), then until V is outside the stage's area, and starts again |
+| The stage's prefab | In `phasePrefabs`, as a quest place's area is |
+
+The order of work, each with its checks: (1) the story file reads `happening:` files; (2) make writes the phase and no journal; (3) the Storyboard and the Project view show happenings (cards titled by the beat's name, a heading of their own); (4) MCP `quest_new`, `quest_edit`, `quest_make` and `quest_describe` take them; (5) the checklist; (6) unit and smoke, then an in-game test by EDGEweb's runs (a happening at V's apartment that plays a sound on the radio and a scene when V comes home at night, with a `chance:`).
 
 **Still to settle:** the exact words under `appears:`; whether `chance:` uses the game's randomizer node (11 in Little China's phase).
 
