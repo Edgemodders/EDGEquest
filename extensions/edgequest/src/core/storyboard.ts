@@ -68,7 +68,7 @@ const countLines = (items: SceneItem[]): number =>
 export function storyboard(story: Story, checklist: ChecklistItem[] = []): Board {
   const cards: BoardCard[] = [], arrows: BoardArrow[] = [];
   for (const b of story.beats) {
-    const card: BoardCard = { beat: b.name, objective: b.objective, steps: [], scenes: [], lines: 0, open: 0 };
+    const card: BoardCard = { beat: b.name, objective: b.objective || b.name, steps: [], scenes: [], lines: 0, open: 0 };
     let cut = false;
     for (const s of b.steps) {
       if (cut) break;
@@ -332,7 +332,7 @@ export function boardModel(text: string, file: string): BoardModel {
     });
     const scenes = [...new Set(b.steps.flatMap((s) => (s.kind === "scene" ? [s.scene] : [])))];
     beats[b.name] = {
-      name: b.name, objective: b.objective, marker: b.marker, next: b.next, follows: story.beats[i + 1]?.name, steps,
+      name: b.name, objective: b.objective || b.name, marker: b.marker, next: b.next, follows: story.beats[i + 1]?.name, steps,
       places: [...new Set([...(b.marker ? [b.marker] : []), ...b.steps.flatMap((s) => (s.kind === "arrive" ? [s.place] : []))])].filter((p) => story.places.has(p)),
       scenes: scenes.map((s) => {
         const spec = story.scenes.get(s), call = spec?.call;
@@ -359,5 +359,5 @@ export function boardModel(text: string, file: string): BoardModel {
   // Blocks moved by hand stand where they were left; the rest where the layout puts them.
   const laid = layOut(story, board, outs, heights);
   for (const [beat, at] of Object.entries(readBoardPlaces(project, story.id))) if (laid.pos[beat]) laid.pos[beat] = at;
-  return { ...base, title: story.title, id: story.id, description: story.description, board: laid, beats, beatNames: story.beats.map((b) => ({ name: b.name, objective: b.objective })), voiced: !!record };
+  return { ...base, title: story.title, id: story.id, description: story.description, board: laid, beats, beatNames: story.beats.map((b) => ({ name: b.name, objective: b.objective || b.name })), voiced: !!record };
 }

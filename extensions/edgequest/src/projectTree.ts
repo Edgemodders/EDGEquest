@@ -7,10 +7,12 @@ import * as os from "os";
 import * as path from "path";
 import * as vscode from "vscode";
 import * as fs from "fs";
-import { newerInLibrary, type LibraryQuest, filterWords, matchesFilter, viewState, isProject, madeFilesOf, readStory, storyboard, storyChecklist, storyFilesIn, storyTemplate, beatNameFor, type ChecklistItem } from "./core";
+import { StoryFileName, idOfStoryFile, isHappeningFile, newerInLibrary, type LibraryQuest, filterWords, matchesFilter, viewState, isProject, madeFilesOf, readStory, storyboard, storyChecklist, storyFilesIn, storyTemplate, beatNameFor, type ChecklistItem } from "./core";
 
 type Node =
   | { kind: "project"; dir: string }
+  /** The project's happenings, under a heading of their own (H1). */
+  | { kind: "happenings"; dir: string }
   | { kind: "story"; file: string }
   | { kind: "beats"; file: string }
   | { kind: "beat"; file: string; name: string; objective: string; ending?: string; unreached?: boolean }
@@ -23,14 +25,20 @@ type Node =
 const storiesIn = storyFilesIn;
 const storyId = (file: string, text?: string) => {
   try {
-    return readStory(text ?? fs.readFileSync(file, "utf8")).story?.id ?? path.basename(file).replace(/\.quest\.yaml$/i, "");
+    return readStory(text ?? fs.readFileSync(file, "utf8")).story?.id ?? idOfStoryFile(file);
   } catch {
-    return path.basename(file).replace(/\.quest\.yaml$/i, "");
+    return idOfStoryFile(file);
   }
+};
+/** A project's quests, then a heading over its happenings when it has any. */
+const storyRows = (dir: string): Node[] => {
+  const files = storiesIn(dir);
+  const happenings = files.filter(isHappeningFile);
+  return [...files.filter((f) => !isHappeningFile(f)).map((file): Node => ({ kind: "story", file })), ...(happenings.length ? [{ kind: "happenings", dir } as Node] : [])];
 };
 
 /** What a project folder's watchers look for: story files, what make wrote, and EDGEwave's takes. */
-export const projectWatchGlobs = ["*.quest.yaml", ".edgequest/*.made.json", "source/raw/edgewave/voice/**/voice.json"];
+export const projectWatchGlobs = ["*.quest.yaml", "*.happening.yaml", ".edgequest/*.made.json", "source/raw/edgewave/voice/**/voice.json"];
 /** Where make writes a quest's files (source/archive and source/resources): watched for files coming and going. */
 export const madeWatchGlob = "source/{archive,resources}/**";
 
@@ -143,9 +151,10 @@ export class ProjectTree implements vscode.TreeDataProvider<Node>, vscode.Dispos
   private children(node?: Node): Node[] {
     if (!node) {
       const projects = this.projects();
-      return projects.length === 1 ? storiesIn(projects[0]).map((file) => ({ kind: "story", file })) : projects.map((dir) => ({ kind: "project", dir }));
+      return projects.length === 1 ? storyRows(projects[0]) : projects.map((dir) => ({ kind: "project", dir }));
     }
-    if (node.kind === "project") return storiesIn(node.dir).map((file) => ({ kind: "story", file }));
+    if (node.kind === "project") return storyRows(node.dir);
+    if (node.kind === "happenings") return storiesIn(node.dir).filter(isHappeningFile).map((file) => ({ kind: "story", file }));
     if (node.kind === "story") {
       let text = "";
       try { text = fs.readFileSync(node.file, "utf8"); } catch { return []; }
@@ -194,6 +203,12 @@ export class ProjectTree implements vscode.TreeDataProvider<Node>, vscode.Dispos
         t.tooltip = node.dir;
         return t;
       }
+      case "happenings": {
+        const t = new vscode.TreeItem("Happenings", vscode.TreeItemCollapsibleState.Expanded);
+        t.iconPath = new vscode.ThemeIcon("sparkle");
+        t.tooltip = "Scripted moments in the city that are not quests: no journal, they appear by themselves at their stage (<id>.happening.yaml)";
+        return t;
+      }
       case "story": {
         let title = path.basename(node.file), desc = "";
         try {
@@ -209,7 +224,7 @@ export class ProjectTree implements vscode.TreeDataProvider<Node>, vscode.Dispos
         const newer = newerInLibrary(path.dirname(node.file), node.file, this.libraryItems());
         t.description = newer ? `${desc} · newer in the Library (v${newer.item.asset.version})` : desc;
         t.tooltip = node.file;
-        t.iconPath = new vscode.ThemeIcon("book");
+        t.iconPath = new vscode.ThemeIcon(isHappeningFile(node.file) ? "sparkle" : "book");
         t.contextValue = newer ? "storyNewer" : "story";
         t.resourceUri = vscode.Uri.file(node.file);
         t.command = open(node.file);
@@ -221,7 +236,8 @@ export class ProjectTree implements vscode.TreeDataProvider<Node>, vscode.Dispos
         return t;
       }
       case "beat": {
-        const t = new vscode.TreeItem(node.objective, vscode.TreeItemCollapsibleState.None);
+        // A happening's beat has no objective: it shows by its name.
+        const t = new vscode.TreeItem(node.objective || node.name, vscode.TreeItemCollapsibleState.None);
         t.description = node.ending ? `${node.name} · quest ${node.ending}` : node.unreached ? `${node.name} · nothing leads here` : node.name;
         t.iconPath = new vscode.ThemeIcon(node.ending === "failed" ? "error" : node.ending ? "pass" : "circle-outline");
         t.command = open(node.file);

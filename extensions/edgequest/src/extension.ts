@@ -5,7 +5,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
-import { answerFree, WikiBase, WikiHome, WikiPages, wikiPageForTab, addCopy, addStep, copyName, copyWords, readGameScene, storyFilesIn, readStory, contactName, gameContacts, BridgeClient, SharedBridge, type BridgeRequester, buildIndex, checkMarkdown, checkQuestMod, defaultCacheDir, modFromArchive, modFromFolder, findQuests, isGameFolder, isIndexCurrent, listGameFiles, loadIndex, resolveBridge, resolveGame, writeSpeakingFiles, type GameChoice, type QuestIndex, type SpeakingRequest, type SpeakingResult } from "./core";
+import { answerFree, idOfStoryFile, WikiBase, WikiHome, WikiPages, wikiPageForTab, addCopy, addStep, copyName, copyWords, readGameScene, storyFilesIn, readStory, contactName, gameContacts, BridgeClient, SharedBridge, type BridgeRequester, buildIndex, checkMarkdown, checkQuestMod, defaultCacheDir, modFromArchive, modFromFolder, findQuests, isGameFolder, isIndexCurrent, listGameFiles, loadIndex, resolveBridge, resolveGame, writeSpeakingFiles, type GameChoice, type QuestIndex, type SpeakingRequest, type SpeakingResult } from "./core";
 import { isStoryFile, madeFiles, QuestMaker } from "./making";
 import { newQuest, ProjectTree } from "./projectTree";
 import { openRaw, QuestPages } from "./questPage";
@@ -472,7 +472,7 @@ export function activate(context: vscode.ExtensionContext): EDGEquestApi {
     }),
     vscode.commands.registerCommand("edgequest.make", async (uri?: vscode.Uri | { file?: string }) => {
       const target = storyTarget(uri);
-      if (!target) return void vscode.window.showInformationMessage("Make Quest works on a story file (<id>.quest.yaml): open one first.");
+      if (!target) return void vscode.window.showInformationMessage("Make Quest works on a story file (<id>.quest.yaml, or a happening's <id>.happening.yaml): open one first.");
       const doc = vscode.workspace.textDocuments.find((d) => d.uri.toString() === target.toString());
       // Saving makes the quest already when making on save is on.
       if (doc?.isDirty && (await doc.save()) && vscode.workspace.getConfiguration("edgequest").get<boolean>("makeOnSave", true)) return;
@@ -482,7 +482,7 @@ export function activate(context: vscode.ExtensionContext): EDGEquestApi {
       const target = storyTarget(uri);
       if (!target) return;
       const file = target.fsPath;
-      const id = readStory(fs.readFileSync(file, "utf8")).story?.id ?? path.basename(file).replace(/\.quest\.yaml$/i, "");
+      const id = readStory(fs.readFileSync(file, "utf8")).story?.id ?? idOfStoryFile(file);
       const files = madeFiles(file, id);
       if (!files.length) return void vscode.window.showInformationMessage(`${path.basename(file)} has not been made yet: save it, or run Make Quest.`);
       const pick = await vscode.window.showQuickPick(files.map((f) => ({ label: path.basename(f), description: path.relative(path.dirname(file), path.dirname(f)), file: f })), { title: `Made from ${path.basename(file)}`, placeHolder: "A phase or scene opens in plain words; the rest open as they are" });

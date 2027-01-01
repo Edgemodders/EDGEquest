@@ -5,10 +5,16 @@
 import * as fs from "fs";
 import * as path from "path";
 
-/** The story files at the top of a project folder, sorted by name. */
+/** A story file's name: a quest's `<id>.quest.yaml`, or a happening's `<id>.happening.yaml` (H1, 2027-01-01). */
+export const StoryFileName = /\.(quest|happening)\.yaml$/i;
+export const isHappeningFile = (file: string): boolean => /\.happening\.yaml$/i.test(file);
+/** The id a story file's name gives, when its text does not. */
+export const idOfStoryFile = (file: string): string => path.basename(file).replace(StoryFileName, "");
+
+/** The story files at the top of a project folder, quests and happenings, sorted by name. */
 export function storyFilesIn(dir: string): string[] {
   try {
-    return fs.readdirSync(dir).filter((n) => n.toLowerCase().endsWith(".quest.yaml")).sort().map((n) => path.join(dir, n));
+    return fs.readdirSync(dir).filter((n) => StoryFileName.test(n)).sort().map((n) => path.join(dir, n));
   } catch {
     return [];
   }

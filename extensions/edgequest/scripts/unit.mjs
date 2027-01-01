@@ -745,6 +745,19 @@ check(/madeWatchGlob = "source\/\{archive,resources\}\/\*\*"/.test(tree) && /mad
   check(!!wait12 && /Wait until V is outside #mq000_tr_vs_apartment/.test(after(wait12)?.text ?? "") && /#mq000_pr_apartment/.test(ph.prefabs), "after the beats it waits 12 game hours, then until V has left, and starts again; the stage's prefab is listed", wait12?.text);
   const once = await phaseOf(good.replace("repeat: { every: 12 }", "repeat: once").replace(/appears: .*\n/, ""));
   check(!once.list.some((x) => /game time pass|If fact/.test(x.text)) && once.list.some((x) => /^Wait until V is outside #mq000_tr_vs_apartment/.test(x.text)) && !once.list.some((x) => x.next.some((n) => n.socket === "Out2")), "repeat: once ends after the beats; with no appears:, it waits only until V is out of the stage, with no chance to draw");
+
+  // Step 3: happening files in a project, and their cards titled by the beat's name.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "edgequest-h1-"));
+  try {
+    for (const f of ["b.quest.yaml", "a.happening.yaml", "notes.yaml", "c.HAPPENING.yaml"]) fs.writeFileSync(path.join(dir, f), "");
+    const names = core.storyFilesIn(dir).map((f) => path.basename(f));
+    check(names.join() === "a.happening.yaml,b.quest.yaml,c.HAPPENING.yaml" && core.isHappeningFile("x/a.happening.yaml") && !core.isHappeningFile("b.quest.yaml") && core.idOfStoryFile("x\\hp_radio.happening.yaml") === "hp_radio" && core.idOfStoryFile("q.quest.yaml") === "q",
+      "a project's story files are its quests and its happenings; a happening's id comes from its name too", names.join());
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  const cards = core.storyboard(r.story).cards;
+  check(cards.length === 1 && cards[0].objective === "arrival" && !cards[0].ending, "a happening's card is titled by its beat's name, and ends no quest", JSON.stringify(cards[0]));
 }
 
 // Connect an Assistant: its own file, ported from EDGEfx's tests.
