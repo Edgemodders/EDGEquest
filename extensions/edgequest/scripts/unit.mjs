@@ -723,6 +723,28 @@ check(/madeWatchGlob = "source\/\{archive,resources\}\/\*\*"/.test(tree) && /mad
   bad("happening: Radio static\n", "happening: Radio static\nquest: Also a quest\n", /not both/, "a file with both quest: and happening: is named");
   bad("author: unit\n", "author: unit\ntype: side\n", /Unknown key "type"/, "type: in a happening is an unknown key");
   check(core.readStory(good.replace("happening: Radio static", "happening: Radio static\nappears_typo: 1")).problems.some((x) => /Unknown key "appears_typo"\. Keys: happening, id, author, description, stage, appears, repeat, beats, scenes, todo/.test(x.message)), "a happening's unknown key names its keys");
+
+  // Step 2: the phase, a loop with no journal, read back in words.
+  const inst = new core.Instances(async (type) => ({ $type: type }));
+  const phaseOf = async (text) => {
+    const s = core.readStory(text).story;
+    const q = core.readQuestFile(core.cr2wJson((await core.writePhase(s, core.layout(s), inst, () => undefined, undefined, {}, { loadedTicks: 0, areaPrefabs: (a) => (a === "#mq000_tr_vs_apartment" ? ["#mq000_pr_apartment"] : []) })).root));
+    return { list: core.steps(q.graph, q.handles), md: core.questMarkdown("p", q, 400), prefabs: JSON.stringify(q) };
+  };
+  const ph = await phaseOf(good);
+  const find = (re) => ph.list.find((x) => re.test(x.text));
+  const after = (st, socket) => ph.list.find((x) => x.id === st?.next.find((n) => !socket || n.socket === socket)?.node);
+  const appear = find(/^Wait until \(V is outside #mq000_tr_vs_apartment and V is inside #mq000_tr_in_room and the time is between 22:01 and 06:01 and fact q001_done > 0 and fact hp_radio_start > 0\)/);
+  const stop = find(/^If fact hp_radio_stop > 0/);
+  const arrive = find(/^Wait until V is inside #mq000_tr_vs_apartment/);
+  const draw = ph.list.find((x) => x.kind === "flow" && x.next.length === 2 && x.next.some((n) => n.socket === "Out2"));
+  check(!/Journal/.test(ph.md) && !!stop && !!appear && !!arrive && !!draw, "a happening's phase: no journal; until:, everything appears: asks at once, V's arrival and the chance", ph.md.split("\n").filter((l) => /\*\*\d+\*\*/.test(l)).slice(0, 12).join(" / "));
+  check(/arrive|Wait until V is inside/.test(after(appear)?.text ?? "") && after(arrive)?.id === draw?.id && /Wait until V is outside #mq000_tr_vs_apartment/.test(after(draw, "Out2")?.text ?? "") && /Set fact hp_radio_start to 0/.test(after(draw, "Out1")?.text ?? ""),
+    "the chance is drawn as V arrives: one way starts it (the start fact back to 0), the other waits until V has left", `${after(draw, "Out1")?.text} | ${after(draw, "Out2")?.text}`);
+  const wait12 = find(/12 hours of game time pass/);
+  check(!!wait12 && /Wait until V is outside #mq000_tr_vs_apartment/.test(after(wait12)?.text ?? "") && /#mq000_pr_apartment/.test(ph.prefabs), "after the beats it waits 12 game hours, then until V has left, and starts again; the stage's prefab is listed", wait12?.text);
+  const once = await phaseOf(good.replace("repeat: { every: 12 }", "repeat: once").replace(/appears: .*\n/, ""));
+  check(!once.list.some((x) => /game time pass|If fact/.test(x.text)) && once.list.some((x) => /^Wait until V is outside #mq000_tr_vs_apartment/.test(x.text)) && !once.list.some((x) => x.next.some((n) => n.socket === "Out2")), "repeat: once ends after the beats; with no appears:, it waits only until V is out of the stage, with no chance to draw");
 }
 
 // Connect an Assistant: its own file, ported from EDGEfx's tests.

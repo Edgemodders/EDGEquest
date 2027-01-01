@@ -66,18 +66,17 @@ const sha1 = (b: Buffer) => crypto.createHash("sha1").update(b).digest("hex");
 
 /** The .xl that loads the quest: the phase under the game's root quest, the journal and the texts, and the
  *  voice-over map when lines are voiced. */
-export function xlText(files: Layout, voiced = false): string {
+export function xlText(files: Layout, voiced = false, happening = false): string {
+  // A happening has no journal, so no journal file and no journal texts (design, Happenings, H1).
+  const journal = happening ? "" : `journal:\n  - ${files.journal}\n`;
+  const onscreens = happening ? "" : `  onscreens:\n    en-us: ${files.onscreens("en-us")}\n`;
   return `# Made by EDGEquest from the story file. Edit the story file, not this.
 quest:
   phases:
     - path: ${files.phase}
       parent: cyberpunk2077.quest
-journal:
-  - ${files.journal}
-localization:
-  onscreens:
-    en-us: ${files.onscreens("en-us")}
-  subtitles:
+${journal}localization:
+${onscreens}  subtitles:
     en-us: ${files.subtitleMap("en-us")}
 ${voiced ? `  vomaps:\n    en-us: ${files.voiceoverMap("en-us")}\n` : ""}`;
 }
@@ -147,10 +146,13 @@ export async function makeQuest(project: string, storyFile: string, bridge: Brid
   }
 
   // Build everything in memory first, so a problem stops before any file is touched.
-  const phase = await writePhase(story, files, inst, areaOf, (scene) => callers.get(scene), copies, { loadedTicks: options.loadedTicks });
+  const areaPrefabs = (area: string) => options.index?.areas?.[area]?.prefabs ?? [];
+  if (story.happening && !options.index) result.problems.push({ at: "stage", message: "A happening's stage is a game trigger area, whose world prefab the quest index knows; it is not built yet. Build it first (Game Quests view, or the MCP tool quest_index)." });
+  const phase = await writePhase(story, files, inst, areaOf, (scene) => callers.get(scene), copies, { loadedTicks: options.loadedTicks, areaPrefabs });
   result.problems.push(...phase.problems);
-  const journal = await writeJournal(story, files, inst, place);
-  for (const m of journal.problems) result.problems.push({ at: "places", message: m });
+  // A happening has no journal (design, Happenings, H1).
+  const journal = story.happening ? undefined : await writeJournal(story, files, inst, place);
+  for (const m of journal?.problems ?? []) result.problems.push({ at: "places", message: m });
   const scenes: [string, Json][] = [];
   const subtitles: [string, Json][] = [];
   // Lines with a current take and its .wem files (EDGEwave) play their voice; the rest stay subtitles (EQ10).
@@ -169,9 +171,9 @@ export async function makeQuest(project: string, storyFile: string, bridge: Brid
 
   const cr2w: [string, Json][] = [
     [files.phase, phase.root],
-    [files.journal, journal.root],
+    ...(journal ? [[files.journal, journal.root] as [string, Json]] : []),
     ...scenes,
-    [files.onscreens("en-us"), await writeOnscreens(journal.texts, inst)],
+    ...(journal ? [[files.onscreens("en-us"), await writeOnscreens(journal.texts, inst)] as [string, Json]] : []),
     ...subtitles,
     [files.subtitleMap("en-us"), await writeSubtitleMap(subtitles.map(([p]) => p), inst)],
     ...(vo.length ? [[files.voiceoverMap("en-us"), await writeVoiceoverMap(vo, inst)] as [string, Json]] : []),
@@ -195,7 +197,7 @@ export async function makeQuest(project: string, storyFile: string, bridge: Brid
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });
   }
-  out.push({ rel: `source/resources/${files.xl}`, bytes: Buffer.from(xlText(files, vo.length > 0), "utf8") });
+  out.push({ rel: `source/resources/${files.xl}`, bytes: Buffer.from(xlText(files, vo.length > 0, !!story.happening), "utf8") });
 
   const mf = manifestFile(project, story.id);
   const made: Record<string, string> = fs.existsSync(mf) ? JSON.parse(fs.readFileSync(mf, "utf8")).files ?? {} : {};

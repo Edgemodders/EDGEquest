@@ -406,7 +406,7 @@ What make writes, one phase under the root quest (ArchiveXL `quest.phases`, as f
 |---|---|
 | Stopped for good | `until:` set: the happening ends (a fact condition at the loop's start) |
 | Appears out of sight | One wait on everything `appears:` asks, together (`questLogicalCondition` AND): V outside the stage's area, V inside `near:`, `time:` (`questTimePeriod_ConditionType`: day 06:02 to 22:00, night 22:01 to 06:01, as the city scenes use), `after:` set, `called:` (`<id>_start` set) |
-| Chance | A `questRandomizerNodeDefinition` with weights `chance` and `100 − chance` (sockets `Out1`, `Out2`); the other way waits until V leaves the `near:` area (or the stage's) and starts again, so each visit draws once |
+| Chance | A `questRandomizerNodeDefinition` with weights `chance` and `100 − chance` (sockets `Out1`, `Out2`), **drawn as V arrives in the stage** (drawn earlier, with no `near:`, it would draw again at once until it won); the other way waits until V has left the stage and starts again, so each visit draws once. `called:` puts `<id>_start` back to 0 as it begins, so each call brings it once |
 | V arrives | V inside the stage's area (`questTriggerCondition` IsInside), then the beats as in a quest, with `go:` from choices |
 | After | `repeat: once` ends it; `every: N` waits N game hours (`questGameTimeDelay_ConditionType`), then until V is outside the stage's area, and starts again |
 | The stage's prefab | In `phasePrefabs`, as a quest place's area is |

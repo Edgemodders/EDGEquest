@@ -61,7 +61,7 @@ type End = { node: Built; out: string };
 /** Frames a sound on a thing waits after the thing has loaded (design, "Sounds that wait for their thing"). */
 export const SoundLoadedTicks = 10;
 
-export async function writePhase(story: Story, files: Layout, inst: Instances, areaOf: AreaLookup, callerOf: (scene: string) => Contact | undefined = () => undefined, copies: Record<string, CopiedScene> = {}, opts: { loadedTicks?: number } = {}): Promise<{ root: Json; problems: PhaseProblem[] }> {
+export async function writePhase(story: Story, files: Layout, inst: Instances, areaOf: AreaLookup, callerOf: (scene: string) => Contact | undefined = () => undefined, copies: Record<string, CopiedScene> = {}, opts: { loadedTicks?: number; areaPrefabs?: (area: string) => string[] } = {}): Promise<{ root: Json; problems: PhaseProblem[] }> {
   const g = new GraphBuilder(inst);
   const problems: PhaseProblem[] = [];
   const prefabs = new Set<string>();
@@ -74,7 +74,15 @@ export async function writePhase(story: Story, files: Layout, inst: Instances, a
   // Each beat starts by making its objective active; the first also tracks the quest and shows its
   // description. Whatever goes on to a beat connects to its start, so beats can be reached from several.
   const starts = new Map<string, { first: Built; last: Built }>();
+  const hp = story.happening;
+  const startIn = hp ? "In1" : "Active", startOut = hp ? "Out1" : "Out";
+  const hub = () => g.node("questLogicalHubNodeDefinition", { inputSocketCount: 1, outputSocketCount: 1 }, ["In1"], ["Out1"]);
   for (const [k, b] of story.beats.entries()) {
+    if (hp) {
+      const join = await hub();
+      starts.set(b.name, { first: join, last: join });
+      continue;
+    }
     const on = await journal(files.objective(b.name), "gameJournalQuestObjective", "Active", k === 0);
     let last = on;
     if (k === 0 && story.description) {
@@ -83,13 +91,18 @@ export async function writePhase(story: Story, files: Layout, inst: Instances, a
     }
     starts.set(b.name, { first: on, last });
   }
-  g.connect(input, "Out", starts.get(story.beats[0].name)!.first, "Active");
-
   const toOutput: End[] = [];
+  /** A happening stopped for good by its until: fact: straight to the output. */
+  const stopped: End[] = [];
+  // A happening's loop (design, Happenings, H1): it appears out of sight, when V arrives, on a chance, and again
+  // after repeat:, as the game's city scenes do. A quest starts its first beat at once.
+  const loop = hp ? await hub() : undefined;
+  if (hp && loop) await happeningFront(loop);
+  else g.connect(input, "Out", starts.get(story.beats[0].name)!.first, "Active");
   const jumps: { from: End; beat: string; to: string }[] = [];
   for (const b of story.beats) {
     // What the next step follows: one step's output, or every way out of a copied scene that goes on.
-    let tail: End[] = [{ node: starts.get(b.name)!.last, out: "Out" }];
+    let tail: End[] = [{ node: starts.get(b.name)!.last, out: startOut }];
     const chain = (n: Built, into = "In", out = "Out") => {
       for (const t of tail) g.connect(t.node, t.out, n, into);
       tail = [{ node: n, out }];
@@ -237,14 +250,80 @@ export async function writePhase(story: Story, files: Layout, inst: Instances, a
 
   // Going on to another beat: this beat's objective is done, the next one's becomes active.
   for (const j of jumps) {
+    if (hp) {
+      g.connect(j.from.node, j.from.out, starts.get(j.to)!.first, startIn);
+      continue;
+    }
     const done = await journal(files.objective(j.beat), "gameJournalQuestObjective", "Succeeded");
     g.connect(j.from.node, j.from.out, done, "Succeeded");
     g.connect(done, "Out", starts.get(j.to)!.first, "Active");
   }
   const output = await g.node("questOutputNodeDefinition", { socketName: cname("Out1"), type: "Terminating" }, ["In"], []);
-  for (const e of toOutput) g.connect(e.node, e.out, output, "In");
+  // A happening's end: once, or again after repeat:'s game hours once V has left the stage.
+  if (hp && loop && hp.repeat !== "once") {
+    const hours = hp.repeat.every, days = Math.floor(hours / 24), rest = hours - days * 24, whole = Math.floor(rest);
+    const wait = await g.node("questPauseConditionNodeDefinition", {
+      condition: handle(await inst.make("questTimeCondition", { type: handle(await inst.make("questGameTimeDelay_ConditionType", { days, hours: whole, minutes: Math.round((rest - whole) * 60), seconds: 0 })) })),
+    }, ["In"], ["Out"]);
+    const gone = await g.node("questPauseConditionNodeDefinition", { condition: await inArea(hp.stage.area, "IsOutside") }, ["In"], ["Out"]);
+    for (const e of toOutput) g.connect(e.node, e.out, wait, "In");
+    g.connect(wait, "Out", gone, "In");
+    g.connect(gone, "Out", loop, "In1");
+    for (const e of stopped) g.connect(e.node, e.out, output, "In");
+  } else for (const e of [...toOutput, ...stopped]) g.connect(e.node, e.out, output, "In");
 
   const graph = handle(await inst.make("questGraphDefinition", { nodes: g.nodes }));
+
+  /** V inside or outside a game trigger area. */
+  async function inArea(area: string, type: "IsInside" | "IsOutside"): Promise<Handle> {
+    return handle(await inst.make("questTriggerCondition", { type, isPlayerActivator: 1, activatorRef: entityRef(""), triggerAreaRef: nodeRef(area) }));
+  }
+  async function factSet(factName: string): Promise<Handle> {
+    return handle(await inst.make("questFactsDBCondition", { type: handle(await inst.make("questVarComparison_ConditionType", { comparisonType: "Greater", factName, value: 0 })) }));
+  }
+  /** until:, appears: together while V is out of the stage, V's arrival, the chance, then the first beat. */
+  async function happeningFront(start: Built): Promise<void> {
+    const h = hp!;
+    g.connect(input, "Out", start, "In1");
+    for (const area of [h.stage.area, h.appears.near]) if (area) (opts.areaPrefabs?.(area) ?? []).forEach((p) => prefabs.add(p));
+    let front: End = { node: start, out: "Out1" };
+    if (h.appears.until) {
+      const stop = await g.node("questConditionNodeDefinition", { condition: await factSet(h.appears.until) }, ["In"], ["True", "False"]);
+      g.connect(front.node, front.out, stop, "In");
+      stopped.push({ node: stop, out: "True" });
+      front = { node: stop, out: "False" };
+    }
+    // The game's city scenes: day 06:02 to 22:00, night 22:01 to 06:01 (cs_cct_cpz_phase, read 2027-01-01).
+    const period = h.appears.time === "day" ? [21720, 79200] : [79260, 21660];
+    const parts: Handle[] = [await inArea(h.stage.area, "IsOutside")];
+    if (h.appears.near) parts.push(await inArea(h.appears.near, "IsInside"));
+    if (h.appears.time) parts.push(handle(await inst.make("questTimeCondition", { type: handle(await inst.make("questTimePeriod_ConditionType", { begin: { $type: "GameTime", seconds: period[0] }, end: { $type: "GameTime", seconds: period[1] } })) })));
+    if (h.appears.after) parts.push(await factSet(h.appears.after));
+    if (h.appears.called) parts.push(await factSet(`${story.id}_start`));
+    const condition = parts.length > 1 ? handle(await inst.make("questLogicalCondition", { operation: "AND", conditions: parts })) : parts[0];
+    const appear = await g.node("questPauseConditionNodeDefinition", { condition }, ["In"], ["Out"]);
+    g.connect(front.node, front.out, appear, "In");
+    const arrive = await g.node("questPauseConditionNodeDefinition", { condition: await inArea(h.stage.area, "IsInside") }, ["In"], ["Out"]);
+    g.connect(appear, "Out", arrive, "In");
+    let go: End = { node: arrive, out: "Out" };
+    if (h.appears.chance !== undefined && h.appears.chance < 100) {
+      // Drawn as V arrives, once a visit: the other way waits until V has left the stage, then starts again.
+      const draw = await g.node("questRandomizerNodeDefinition", { mode: "Random", outputWeights: [h.appears.chance, 100 - h.appears.chance] }, ["In"], ["Out1", "Out2"]);
+      g.connect(arrive, "Out", draw, "In");
+      const gone = await g.node("questPauseConditionNodeDefinition", { condition: await inArea(h.stage.area, "IsOutside") }, ["In"], ["Out"]);
+      g.connect(draw, "Out2", gone, "In");
+      g.connect(gone, "Out", start, "In1");
+      go = { node: draw, out: "Out1" };
+    }
+    if (h.appears.called) {
+      // Each call brings it once: the start fact goes back to 0 as it begins.
+      const type = handle(await inst.make("questSetVar_NodeType", { factName: `${story.id}_start`, value: 0, setExactValue: 1 }));
+      const reset = await g.node("questFactsDBManagerNodeDefinition", { type }, ["In"], ["Out"]);
+      g.connect(go.node, go.out, reset, "In");
+      go = { node: reset, out: "Out" };
+    }
+    g.connect(go.node, go.out, starts.get(story.beats[0].name)!.first, startIn);
+  }
   const phasePrefabs = [...prefabs].map((p) => ({ $type: "questQuestPrefabEntry", prefabNodeRef: nodeRef(p) }));
   const root = await inst.make("questQuestPhaseResource", { cookingPlatform: "PLATFORM_PC", graph, phasePrefabs, inplacePhases: [] });
   return { root, problems };
