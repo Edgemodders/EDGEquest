@@ -54,6 +54,11 @@
     "onCommand:edgequest.newQuest",
     "onCommand:edgequest.refreshProjects"
   ],
+  "edgemodders": {
+    "opens": [
+      { "files": { "ext": ["quest", "questphase", "scene"] }, "command": "edgequest.open" }
+    ]
+  },
   "contributes": {
     "viewsContainers": {
       "activitybar": [

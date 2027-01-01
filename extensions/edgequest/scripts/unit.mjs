@@ -685,6 +685,15 @@ check(/madeWatchGlob = "source\/\{archive,resources\}\/\*\*"/.test(tree) && /mad
   }
 }
 
+// #15: the game files EDGEquest opens, declared for REDcode's Open In... and EDGEdb (REDcode #70's edgemodders.opens).
+{
+  const opens = pkg.edgemodders?.opens ?? [];
+  const claim = opens.find((o) => o.files);
+  const commands = new Set(pkg.contributes.commands.map((c) => c.command));
+  check(opens.length === 1 && claim && claim.files.ext.join() === "quest,questphase,scene" && !claim.files.also && claim.command === "edgequest.open" && commands.has(claim.command) && claim.arg === undefined && !claim.tweakdb,
+    "the game quests, phases and scenes are declared for Open In..., with edgequest.open taking the game path as it is", JSON.stringify(opens));
+}
+
 // Connect an Assistant: its own file, ported from EDGEfx's tests.
 await (await import("./unit-connect.mjs")).connectChecks(core, check);
 
