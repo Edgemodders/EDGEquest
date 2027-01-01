@@ -142,11 +142,29 @@ export interface SceneSpec {
 /** How long a rejected or muted call waits before it rings again (agreed 2026-12-16). */
 export const DefaultRetry = 60;
 
+/**
+ * A happening's own parts (design, Happenings, H1; agreed 2027-01-01): a scripted moment in the city that is not a
+ * quest, made as the game makes its city scenes, a phase with no journal.
+ */
+export interface HappeningSpec {
+  /** Where it happens: a game trigger area V arrives in, and must be out of for it to appear. */
+  stage: { area: string };
+  /** When it may appear; every part is optional. Facts are prefixed as set: facts are, `game:` for the game's. */
+  appears: { near?: string; time?: "day" | "night"; after?: string; until?: string; chance?: number; called?: boolean };
+  /** once, or again after this many game hours once V has left (24 when not written). */
+  repeat: "once" | { every: number };
+}
+
+/** Game hours a happening waits before it may appear again, when repeat: is not written (agreed 2027-01-01). */
+export const DefaultRepeatHours = 24;
+
 export interface Story {
   title: string;
   id: string;
   author: string;
   type: QuestType;
+  /** A happening (a `happening:` file) instead of a quest: no journal, no places; its stage, appears: and repeat:. */
+  happening?: HappeningSpec;
   description?: string;
   places: Map<string, Place>;
   /** In order; the first starts the quest. */
@@ -228,6 +246,34 @@ export function factName(story: { id: string }, name: string): string {
   return name.startsWith(story.id + "_") ? name : `${story.id}_${name}`;
 }
 
+/** A happening's stage, appears: and repeat:, each problem named where it is. */
+function readHappening(raw: Record<string, unknown>, add: (path: (string | number)[], at: string, message: string) => void): HappeningSpec {
+  const ref = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+  const stageRaw = raw.stage as Record<string, unknown> | undefined;
+  const area = stageRaw && typeof stageRaw === "object" && !Array.isArray(stageRaw) ? ref(stageRaw.area) : "";
+  if (stageRaw === undefined) add([], "stage", "A happening needs its stage, where V arrives: stage: { area: \"#<a game trigger area>\" }. Find Quest finds the game's trigger areas.");
+  else if (!WorldNodeRef.test(area)) add(["stage"], "stage", `The stage's area "${area}" is not a NodeRef. A trigger area's NodeRef starts with # (in quotes: YAML reads # as a comment), for example "${DefaultPlaceArea}".`);
+  else for (const k of Object.keys(stageRaw!)) if (k !== "area") add(["stage", k], "stage", `Unknown key "${k}" in stage. H1's stage is a game trigger area: stage: { area: "#..." }; EDGEbuilder's stages come with H2.`);
+  const appears: HappeningSpec["appears"] = {};
+  const a = raw.appears;
+  if (a !== undefined && (!a || typeof a !== "object" || Array.isArray(a))) add(["appears"], "appears", "appears says when it may appear: appears: { near: \"#...\", time: night, after: <fact>, until: <fact>, chance: 30, called: yes }, each one optional.");
+  else if (a) for (const [k, v] of Object.entries(a as Record<string, unknown>)) {
+    const p = ["appears", k];
+    if (k === "near") { if (WorldNodeRef.test(ref(v))) appears.near = ref(v); else add(p, "appears", `near is a game trigger area by its NodeRef, in quotes ("#..."), where V must be for it to be considered; not "${String(v)}".`); }
+    else if (k === "time") { if (v === "day" || v === "night") appears.time = v; else add(p, "appears", `time is day (06:02 to 22:00) or night (22:01 to 06:01), as the game's city scenes use; not "${String(v)}".`); }
+    else if (k === "after" || k === "until") { if (ref(v)) appears[k] = ref(v); else add(p, "appears", `${k} is a fact: ${k}: q001_done (the happening's own, prefixed), or game:<fact> for one of the game's.`); }
+    else if (k === "chance") { const n = Number(v); if (Number.isInteger(n) && n >= 1 && n <= 100) appears.chance = n; else add(p, "appears", `chance is a whole number from 1 to 100: the chance in a hundred that it appears on a visit; not "${String(v)}".`); }
+    else if (k === "called") { if (v === true || v === "yes" || v === false || v === "no") appears.called = v === true || v === "yes"; else add(p, "appears", "called is yes or no: yes waits for its start fact, <id>_start, which a quest or a REDnode package sets."); }
+    else add(p, "appears", `Unknown key "${k}" in appears. Keys: near, time, after, until, chance, called.`);
+  }
+  let repeat: HappeningSpec["repeat"] = { every: DefaultRepeatHours };
+  const r = raw.repeat;
+  if (r === "once") repeat = "once";
+  else if (r && typeof r === "object" && !Array.isArray(r) && Object.keys(r).length === 1 && Number((r as { every?: unknown }).every) > 0) repeat = { every: Number((r as { every: unknown }).every) };
+  else if (r !== undefined) add(["repeat"], "repeat", `repeat is once, or { every: <game hours> }: how long after V has left it may appear again (${DefaultRepeatHours} when not written).`);
+  return { stage: { area }, appears, repeat };
+}
+
 export function readStory(text: string): StoryRead {
   const problems: StoryProblem[] = [];
   const doc = parseDocument(text);
@@ -246,14 +292,18 @@ export function readStory(text: string): StoryRead {
   if (!raw || typeof raw !== "object") return { problems: [{ at: "file", message: "The file is empty. It needs at least quest, id, author and steps." }] };
 
   const str = (k: string) => (typeof raw[k] === "string" ? (raw[k] as string).trim() : raw[k] === undefined ? "" : String(raw[k]));
-  const title = str("quest");
+  // A happening (design, Happenings, H1): happening: instead of quest:, no journal and no places.
+  const isHappening = raw.happening !== undefined;
+  if (isHappening && raw.quest !== undefined) add(["happening"], "happening", "A file is a quest (quest:) or a happening (happening:), not both.");
+  const title = str(isHappening ? "happening" : "quest");
   const id = str("id");
   const author = str("author");
   const type = (str("type") || "side") as QuestType;
-  if (!title) add(["quest"], "quest", "The quest needs a title: quest: Lost Shard");
+  if (!title) add([isHappening ? "happening" : "quest"], isHappening ? "happening" : "quest", isHappening ? "The happening needs a name: happening: Radio static" : "The quest needs a title: quest: Lost Shard");
   if (!Name.test(id)) add(["id"], "id", `The id "${id}" must be lower case letters, digits and _, starting with a letter, for example lost_shard. It names the files and starts every fact.`);
   if (!Name.test(author)) add(["author"], "author", `The author "${author}" must be lower case letters, digits and _. The files go in a folder of that name.`);
-  if (type !== "side" && type !== "minor") add(["type"], "type", `type is "side" or "minor" (where the quest shows in the journal), not "${type}".`);
+  if (!isHappening && type !== "side" && type !== "minor") add(["type"], "type", `type is "side" or "minor" (where the quest shows in the journal), not "${type}".`);
+  if (isHappening && raw.places !== undefined) add(["places"], "places", "A happening has no places: it is not in the journal and shows no map marker. Where it happens is its stage: stage: { area: \"#<a game trigger area>\" }.");
 
   // Places.
   const places = new Map<string, Place>();
@@ -469,7 +519,8 @@ export function readStory(text: string): StoryRead {
       const o = v as Record<string, unknown>;
       for (const k of Object.keys(o)) if (!["objective", "marker", "steps", "next"].includes(k)) add([...p, k], where, `Unknown key "${k}" in a beat. Keys: objective, marker, steps, next.`);
       const objective = String(o.objective ?? "").trim();
-      if (!objective) add(p, where, `The beat ${name} needs its objective, the line the journal shows: objective: Go home`);
+      if (!objective && !isHappening) add(p, where, `The beat ${name} needs its objective, the line the journal shows: objective: Go home`);
+      if (isHappening && (o.objective !== undefined || o.marker !== undefined)) add([...p, o.objective !== undefined ? "objective" : "marker"], where, "A happening's beat has no objective and no marker: a happening is not in the journal.");
       const marker = o.marker === undefined ? undefined : String(o.marker);
       checkMarker(marker, [...p, "marker"], where);
       const beat: Beat = { name, objective, marker, steps: [] };
@@ -479,7 +530,8 @@ export function readStory(text: string): StoryRead {
       beatPath.set(beat, p);
       beats.push(beat);
     }
-  } else if (raw.steps !== undefined) {
+  } else if (raw.steps !== undefined && isHappening) add(["steps"], "steps", "A happening has beats:, each with its steps: beats: { arrival: { steps: [ ... ] } }");
+  else if (raw.steps !== undefined) {
     const rawSteps = raw.steps;
     let current: Beat | undefined;
     if (!Array.isArray(rawSteps) || !rawSteps.length) add(["steps"], "steps", "The quest needs steps: at least one objective.");
@@ -503,7 +555,11 @@ export function readStory(text: string): StoryRead {
       else current.steps.push(st);
     });
     if (Array.isArray(rawSteps) && rawSteps.length && !beats.length) add(["steps"], "steps", "The quest needs at least one objective, or it never shows in the journal.");
-  } else add([], "beats", "The quest needs beats: at least one, with its objective. beats: { go_home: { objective: Go home, steps: [ ... ] } }");
+  } else add([], "beats", isHappening ? "The happening needs beats: at least one, with its steps. beats: { arrival: { steps: [ ... ] } }" : "The quest needs beats: at least one, with its objective. beats: { go_home: { objective: Go home, steps: [ ... ] } }");
+  if (isHappening) for (const b of beats) b.steps.forEach((st, i) => {
+    if (st.kind === "arrive") add([...(beatPath.get(b) ?? ["beats", b.name]), "steps", i], `beats ${b.name} ${i + 1}`, "A happening starts when V arrives in its stage, so its beats have no arrive:.");
+    if (st.kind === "done" || st.kind === "failed") add([...(beatPath.get(b) ?? ["beats", b.name]), "steps", i], `beats ${b.name} ${i + 1}`, `A happening is not in the journal, so it has no ${st.kind}: it ends after its last beat, and repeat: says whether it comes again.`);
+  });
 
   const beatNames = beats.map((b) => b.name);
   for (const d of beatNames.filter((x, i) => beatNames.indexOf(x) !== i)) add(["beats"], "beats", `Two beats (objectives) are named "${d}".`);
@@ -511,7 +567,7 @@ export function readStory(text: string): StoryRead {
   const beatList = () => beatNames.join(", ") || "none yet";
   beats.forEach((b, i) => {
     const ending = b.steps.findIndex((s) => s.kind === "done" || s.kind === "failed");
-    if (ending >= 0 && ending < b.steps.length - 1) add(beatPath.get(b)!, `beats ${b.name}`, `${b.steps[ending].kind} ends the quest, so it is the beat ${b.name}'s last step.`);
+    if (ending >= 0 && ending < b.steps.length - 1 && !isHappening) add(beatPath.get(b)!, `beats ${b.name}`, `${b.steps[ending].kind} ends the quest, so it is the beat ${b.name}'s last step.`);
     const next = explicitNext.get(b);
     if (ending >= 0) { if (next) add(next.path, `beats ${b.name}`, `The beat ${b.name} ends the quest (${b.steps[ending].kind}), so it has no next.`); return; }
     if (next?.name === "none") return; // nothing follows: the quest stays open after this beat
@@ -523,10 +579,17 @@ export function readStory(text: string): StoryRead {
   const todo = readChecklist(raw.todo);
   for (const p of todo.problems) add(["todo"], p.at, p.message);
 
-  for (const k of Object.keys(raw)) if (!["quest", "id", "author", "type", "description", "places", "beats", "steps", "scenes", "todo"].includes(k)) add([k], k, `Unknown key "${k}". Keys: quest, id, author, type, description, places, beats, scenes, todo.`);
+  const happening = isHappening ? readHappening(raw, add) : undefined;
+  const keys = isHappening ? ["happening", "id", "author", "description", "stage", "appears", "repeat", "beats", "scenes", "todo"] : ["quest", "id", "author", "type", "description", "places", "beats", "steps", "scenes", "todo"];
+  for (const k of Object.keys(raw)) if (!keys.includes(k) && !(isHappening && (k === "places" || k === "quest"))) add([k], k, `Unknown key "${k}". Keys: ${keys.filter((x) => x !== "steps").join(", ")}.`);
 
   if (problems.length) return { problems };
-  const story: Story = { title, id, author, type, description: str("description") || undefined, places, beats, scenes, todo: todo.items };
+  const story: Story = { title, id, author, type, description: str("description") || undefined, places, beats, scenes, todo: todo.items, ...(happening ? { happening } : {}) };
+  if (happening) {
+    const a = happening.appears;
+    if (a.after) a.after = factName(story, a.after);
+    if (a.until) a.until = factName(story, a.until);
+  }
   // Facts named without the quest's prefix get it.
   for (const b of beats) for (const s of b.steps) if (s.kind === "set") s.fact = factName(story, s.fact);
   const prefix = (items: SceneItem[]) => items.forEach((it) => {

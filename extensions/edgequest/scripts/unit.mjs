@@ -694,6 +694,37 @@ check(/madeWatchGlob = "source\/\{archive,resources\}\/\*\*"/.test(tree) && /mad
     "the game quests, phases and scenes are declared for Open In..., with edgequest.open taking the game path as it is", JSON.stringify(opens));
 }
 
+// H1 Happenings, step 1: the story file reads happening: files (design, Happenings, agreed 2027-01-01).
+{
+  const good = 'happening: Radio static\nid: hp_radio\nauthor: unit\nstage: { area: "#mq000_tr_vs_apartment" }\nappears: { near: "#mq000_tr_in_room", time: night, after: game:q001_done, until: stop, chance: 30, called: yes }\nrepeat: { every: 12 }\nbeats:\n  arrival:\n    steps:\n      - sound: sa_airdrop_package_land\n        on: "#q001_v_radio"\n      - scene: thoughts\n      - set: heard\nscenes:\n  thoughts:\n    - V: Static again.\n';
+  const r = core.readStory(good);
+  const h = r.story?.happening;
+  check(r.problems.length === 0 && r.story.title === "Radio static" && h?.stage.area === "#mq000_tr_vs_apartment" && h.appears.near === "#mq000_tr_in_room" && h.appears.time === "night" && h.appears.chance === 30 && h.appears.called === true && JSON.stringify(h.repeat) === '{"every":12}',
+    "a happening file reads: its name, stage, appears: and repeat:", JSON.stringify(r.problems));
+  check(h?.appears.after === "q001_done" && h.appears.until === "hp_radio_stop" && r.story.beats[0].steps[2].fact === "hp_radio_heard" && r.story.beats[0].objective === "" && r.story.places.size === 0,
+    "its facts get the happening's prefix, game: ones stay the game's; its beats have no objective", JSON.stringify(h?.appears));
+  check(JSON.stringify(core.readStory(good.replace("repeat: { every: 12 }\n", "")).story?.happening?.repeat) === '{"every":24}' && core.readStory(good.replace("repeat: { every: 12 }", "repeat: once")).story?.happening?.repeat === "once",
+    "repeat: 24 game hours when not written, or once");
+  const bad = (from, to, re, what) => {
+    const p = core.readStory(good.replace(from, to)).problems;
+    check(p.some((x) => re.test(x.message)), what, p.map((x) => x.message).join(" | ") || "no problem found");
+  };
+  bad('stage: { area: "#mq000_tr_vs_apartment" }\n', "", /needs its stage/, "a happening without a stage is named");
+  bad('area: "#mq000_tr_vs_apartment"', "area: mq000_tr_vs_apartment", /is not a NodeRef/, "a stage area that is not a NodeRef is named");
+  bad("time: night", "time: evening", /time is day/, "time: other than day or night is named");
+  bad("chance: 30", "chance: 0", /chance is a whole number from 1 to 100/, "a chance of 0 is named");
+  bad("chance: 30", "chance: 101", /chance is a whole number from 1 to 100/, "a chance over 100 is named");
+  bad("called: yes", "called: maybe", /called is yes or no/, "called: other than yes or no is named");
+  bad("repeat: { every: 12 }", "repeat: always", /repeat is once/, "repeat: other than once or every is named");
+  bad("author: unit\n", "author: unit\nplaces:\n  home:\n    marker: x\n", /A happening has no places/, "places in a happening are named");
+  bad("      - scene: thoughts\n", "      - scene: thoughts\n      - done\n", /has no done/, "done in a happening is named");
+  bad("    steps:\n", "    steps:\n      - arrive: home\n", /no arrive/, "arrive in a happening is named");
+  bad("  arrival:\n", "  arrival:\n    objective: Listen\n", /no objective and no marker/, "an objective in a happening's beat is named");
+  bad("happening: Radio static\n", "happening: Radio static\nquest: Also a quest\n", /not both/, "a file with both quest: and happening: is named");
+  bad("author: unit\n", "author: unit\ntype: side\n", /Unknown key "type"/, "type: in a happening is an unknown key");
+  check(core.readStory(good.replace("happening: Radio static", "happening: Radio static\nappears_typo: 1")).problems.some((x) => /Unknown key "appears_typo"\. Keys: happening, id, author, description, stage, appears, repeat, beats, scenes, todo/.test(x.message)), "a happening's unknown key names its keys");
+}
+
 // Connect an Assistant: its own file, ported from EDGEfx's tests.
 await (await import("./unit-connect.mjs")).connectChecks(core, check);
 
