@@ -49,7 +49,8 @@ const lines = (n: number) => `${n} line${n === 1 ? "" : "s"}`;
  *  are there, since only then does the line play its voice in the game (EQ10). */
 export function findStandIns(story: Story, record?: VoiceRecord, sounds?: SoundNames, project?: string): FoundItem[] {
   const found: FoundItem[] = [];
-  found.push({ found: "description", do: "Write the quest's description: the journal still shows the template's.", settled: story.description !== TemplateDescription });
+  // The journal's description; a happening is not in the journal (H1).
+  if (!story.happening) found.push({ found: "description", do: "Write the quest's description: the journal still shows the template's.", settled: story.description !== TemplateDescription });
   // A copied scene: what it still has from its old quest, once it was read. Ticked by hand when looked at.
   const copies = project && [...story.scenes.values()].some((s) => s.copy) ? loadCopies(project, story.id) : {};
   for (const sc of story.scenes.values()) {

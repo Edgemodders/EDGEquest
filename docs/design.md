@@ -375,7 +375,7 @@ What EDGEbuilder would build for a stage (asked on [EDGEbuilder #3](https://gith
 
 ### H1: decisions (written 2026-12-31; agreed 2027-01-01)
 
-**The owner, 2027-01-01: "Yes to all three H1 questions with your recommendations."** H1 is built on the branch `h1-happenings` and merged into main once 0.2.0 is out.
+**The owner, 2027-01-01: "Yes to all three H1 questions with your recommendations."** H1 is built on the branch `h1-happenings` and merged into main once 0.2.0 is out. **Built there the same day** (steps 1 to 5 of the build plan below: the file, the phase, the views, New Happening and the MCP tools, the checklist); unit 206 and smoke 51 pass; the in-game test is for EDGEweb's runs (testing, "H1 Happenings in the game").
 
 H1 is agreed to come right after Q2, whose last parts are built and wait only on tests and 0.2.0. What H1 uses beyond the file itself is still the proposal above. Three questions, each with a recommendation:
 

@@ -349,3 +349,39 @@ Then **Pack and Install** with REDcode, and load a save from before you installe
 ## Two quests in one place
 
 Two quests can wait at the same place. When V arrives, both scenes play, and the game merges their choices into one list. One quest's options may show a moment before the other's. Seen in in-game test 8: it is not a fault, but a reason to keep test quests apart.
+
+## Happenings
+
+A happening is a moment in the city that is not a quest: the journal never shows it, and it has no map marker. The game makes its own the same way, as its city scenes: a street performer, a vending machine being refilled. A happening is a file of its own, `<id>.happening.yaml`, beside the quests. **New Happening...** in the Project view's **...** menu starts one, and the Project view lists them under **Happenings**.
+
+```yaml
+happening: Radio static
+id: hp_radio
+author: yourname
+stage: { area: "#mq000_tr_vs_apartment" }   # where V arrives: a game trigger area
+appears:                  # when it may appear; each line is optional
+  time: night
+  chance: 50
+repeat: { every: 24 }     # game hours before it may come again; or once
+beats:
+  arrival:
+    steps:
+      - sound: sa_airdrop_package_land
+        on: "#q001_v_radio"
+      - scene: thoughts
+scenes:
+  thoughts:
+    - V: What was that?
+```
+
+| Key | Means |
+|---|---|
+| `happening` | Its name, for you |
+| `stage` | Where it happens: `area:` a game trigger area, by its NodeRef in quotes. When V comes into it, the beats play. EDGEbuilder's stages, with props and people, come later |
+| `appears` | When it may appear. `near:` another trigger area V must be in; `time:` `day` (06:02 to 22:00) or `night` (22:01 to 06:01); `after:` a fact that must be set; `until:` a fact that stops it for good; `chance:` a whole number from 1 to 100, drawn each time V arrives; `called: yes` waits for its start fact, `<id>_start`, which a quest or a REDnode package sets (it goes back to 0 as the happening begins, so each call brings it once). Facts take the happening's prefix as `set:` does, or `game:<fact>` for one of the game's |
+| `repeat` | `once`, or `{ every: <game hours> }`: how long after its beats it may come again, once V has left the stage. 24 when not written |
+| `beats` | What happens when V arrives, as a quest's beats, without an objective or a marker: `wait:`, `scene:`, `set:`, `music:`, `sound:`, and choices that `go:` to another beat. No `arrive:` (it begins when V arrives), and no `done` or `failed` (it is not in the journal) |
+
+**Out of sight.** A happening appears only while V is outside its stage, as the game's do: it waits until V has left before it may begin again, and V never sees it set itself up.
+
+*Built on the branch `h1-happenings`; tried in the game before it comes to a release.*

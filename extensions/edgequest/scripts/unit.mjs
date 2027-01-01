@@ -768,6 +768,9 @@ check(/madeWatchGlob = "source\/\{archive,resources\}\/\*\*"/.test(tree) && /mad
   check(addedRead.problems.length === 0 && added.name === "after_the_static" && !/objective:/.test(added.text) && addedRead.story.beats.length === 2, "a beat added to a happening is named by the words and has no objective", JSON.stringify(addedRead.problems));
   const idx = { places: {}, journal: {}, areas: { "#mq000_tr_vs_apartment": { at: [-1379.27, 1268.99, 122.66], prefabs: [], outline: [[0, 0, 0], [1, 0, 0], [1, 1, 0]], height: 3 } } };
   const hp = core.storyPlaces(r.story, idx);
+  // Step 5: the checklist has no journal description for a happening.
+  const noDesc = core.findStandIns(core.readStory(good.replace("author: unit\n", `author: unit\ndescription: ${core.TemplateDescription}\n`)).story).map((i) => i.found);
+  check(!noDesc.includes("description") && noDesc.includes("voice/thoughts"), "a happening's checklist asks for no journal description, and still for its voices", noDesc.join());
   check(hp.length === 2 && hp[0].id === "stage" && hp[0].area?.ref === "#mq000_tr_vs_apartment" && hp[0].beats[0].objective === "arrival" && hp[1].id === "near" && !hp[1].area, "a happening's places are its stage and its near: area (Show in Sector View, quest_places)", JSON.stringify(hp.map((p) => [p.id, p.area?.ref])));
 }
 
