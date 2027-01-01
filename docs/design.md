@@ -413,7 +413,7 @@ What make writes, one phase under the root quest (ArchiveXL `quest.phases`, as f
 
 The order of work, each with its checks: (1) the story file reads `happening:` files; (2) make writes the phase and no journal; (3) the Storyboard and the Project view show happenings (cards titled by the beat's name, a heading of their own); (4) MCP `quest_new`, `quest_edit`, `quest_make` and `quest_describe` take them; (5) the checklist; (6) unit and smoke, then an in-game test by EDGEweb's runs (a happening at V's apartment that plays a sound on the radio and a scene when V comes home at night, with a `chance:`).
 
-**Still to settle:** the exact words under `appears:`; whether `chance:` uses the game's randomizer node (11 in Little China's phase).
+**Settled 2027-01-01:** the words under `appears:` (H1's decisions), and `chance:` uses the game's randomizer node (11 in Little China's phase; H1's build plan).
 
 ## Open questions
 
