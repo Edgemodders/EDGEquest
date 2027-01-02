@@ -20,7 +20,7 @@ import {
   voiceArchiveDir, voiceFile, vscodeUserSettings, addBeat, beatNameFor, convertToBeats, deleteBeat, isProject, makeQuest, optionPath, renameObjective, setChoiceGo, setOption, setLineVoice, setPath, setThen,
   setTodoDone, storyTemplate, insertItem, moveItem, removeItem, addScene, setCall, addCopy, addStep, copyName, copyWords, readGameScene, setExit, contactName, gameContacts, writeSpeakingFiles, type QuestIndex, type SettingsReader,
   libraryRoot, libraryQuests, addQuestToProject, newerInLibrary, storyFilesIn, QuestThereError,
-  chooseSector, findBox, gamePlaces, placeAt, storyPlaces, type QuestPlace, answerFree, StoryFileName, idOfStoryFile, happeningTemplate,
+  chooseSector, findBox, gamePlaces, placeAt, storyPlaces, type QuestPlace, answerFree, StoryFileName, idOfStoryFile, happeningTemplate, setHappening,
 } from "../../../extensions/edgequest/src/core";
 
 declare const __VERSION__: string;
@@ -560,6 +560,11 @@ const Edit = z.discriminatedUnion("op", [
   z.object({ op: z.literal("setCall"), scene: z.string(), call: z.string().describe("Who calls V in this phone call, an id from quest_contacts; the old caller's lines become theirs.") }),
   z.object({ op: z.literal("setExit"), scene: z.string(), exit: z.string(), beat: z.string().optional().describe("Where this way out of a copied scene goes; absent: on with the beat (a rejected call rings again).") }),
   z.object({ op: z.literal("set"), path: z.array(z.union([z.string(), z.number()])).describe("Where, such as [\"beats\", \"go_home\", \"steps\"] or [\"scenes\", \"arrival\"]."), value: z.unknown().describe("Plain JSON; absent removes it.") }),
+  z.object({
+    op: z.literal("setHappening"),
+    field: z.enum(["area", "near", "time", "after", "until", "chance", "called", "repeat"]).describe("A happening's field: the stage's area, one of appears:, or repeat:."),
+    value: z.union([z.string(), z.number(), z.boolean()]).optional().describe("area and near: \"#<trigger area>\"; time: day or night; after and until: a fact (game:<fact> for the game's); chance: 1 to 100; called: true; repeat: once, or game hours. Absent, empty or false takes an appears: field out."),
+  }),
 ]);
 
 server.registerTool(
@@ -617,6 +622,7 @@ server.registerTool(
             case "setCall": src = setCall(src, e.scene, e.call); break;
             case "setExit": src = setExit(src, e.scene, e.exit, e.beat); break;
             case "set": src = setPath(src, e.path, e.value); break;
+            case "setHappening": src = setHappening(src, e.field, e.value); notes.push(`Set the happening's ${e.field}.`); break;
           }
         } catch (err) {
           throw new Error(`Edit ${k + 1} (${e.op}) did not apply, so nothing was written: ${err instanceof Error ? err.message : String(err)}`);

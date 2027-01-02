@@ -105,11 +105,32 @@
       <button class="small" data-act="toggleHead" title="Show the header again: the quest's id and description, and its buttons (+ Beat, Make, Made files, Layout, Open YAML)">Show</button></header>`;
     return `<header>
       <button class="small headtoggle" data-act="toggleHead" title="Hide the header down to one row, for more room for the board">Hide</button>
-      <div class="kind">Storyboard</div>
+      <div class="kind">${model.happening ? "Happening" : "Storyboard"}</div>
       <h1>${esc(model.title)}</h1>
       <div class="muted">${model.id ? `<code>${esc(model.id)}</code>` : ""}${model.description ? ` · ${esc(model.description)}` : ""}</div>
+      ${happeningRow()}
       <div class="actions"><button class="primary main" data-act="addBeat">+ Beat</button><button data-act="make" title="Make the quest's game files from this story (saving makes them too)">Make</button><button data-act="made" title="The game files made from this story, in plain words">Made files</button><button data-act="refresh" title="Lay the board out afresh and fit it in view, reading the story and its voice takes again">Layout</button><button data-yaml="0">Open YAML</button></div>
     </header>`;
+  }
+
+  /** A happening's stage, when it appears and how often (H1): each field saves when it changes. */
+  function happeningRow() {
+    const h = model.happening;
+    if (!h) return "";
+    const text = (field, value, size, hint, tip) => `<input type="text" data-hp="${field}" value="${esc(value)}" size="${size}" placeholder="${esc(hint)}" title="${esc(tip)}">`;
+    const opt = (v, words, now) => `<option value="${v}"${v === now ? " selected" : ""}>${words}</option>`;
+    const every = h.repeat === "once" ? "" : h.repeat || "24";
+    return `<div class="happening">
+      <label>Stage ${text("area", h.area, 26, "#<trigger area>", "Where it happens: a game trigger area by its NodeRef. Its beats play when V comes into it, and it appears only while V is out of it.")}</label>
+      <label>near ${text("near", h.near, 18, "anywhere", "Another game trigger area V must be in for it to be considered. Empty: anywhere.")}</label>
+      <label>time <select data-hp="time" title="day is 06:02 to 22:00, night 22:01 to 06:01, as the game's city scenes use">${opt("", "any", h.time)}${opt("day", "day", h.time)}${opt("night", "night", h.time)}</select></label>
+      <label>after ${text("after", h.after, 14, "no fact", "A fact that must be set first: its own (prefixed), or game:<fact> for one of the game's.")}</label>
+      <label>until ${text("until", h.until, 14, "no fact", "A fact that stops it for good once set.")}</label>
+      <label>chance <input type="number" data-hp="chance" min="1" max="100" value="${esc(h.chance)}" placeholder="always" title="In a hundred, drawn each time V arrives. Empty: every time."> in 100</label>
+      <label title="Waits for its start fact, ${esc(model.id)}_start, which a quest or a REDnode package sets; each call brings it once"><input type="checkbox" data-hp="called"${h.called ? " checked" : ""}> called</label>
+      <label>repeat <select data-hp="repeat-kind">${opt("every", "every", h.repeat === "once" ? "once" : "every")}${opt("once", "once", h.repeat === "once" ? "once" : "every")}</select>
+        <input type="number" data-hp="every" min="1" value="${esc(every)}" title="Game hours after its beats, once V has left, before it may come again"${h.repeat === "once" ? " disabled" : ""}> game hours</label>
+    </div>`;
   }
 
   function notices() {
@@ -569,6 +590,14 @@
   }
   app.addEventListener("change", (e) => {
     const t = e.target;
+    if (t.dataset.hp) {
+      const kind = app.querySelector('[data-hp="repeat-kind"]');
+      const hours = app.querySelector('[data-hp="every"]');
+      if (t.dataset.hp === "repeat-kind" || t.dataset.hp === "every") return post({ type: "happening", field: "repeat", value: kind.value === "once" ? "once" : Number(hours.value) || 24 });
+      if (t.dataset.hp === "called") return post({ type: "happening", field: "called", value: t.checked });
+      if (t.dataset.hp === "chance") return post({ type: "happening", field: "chance", value: t.value === "" ? undefined : Number(t.value) });
+      return post({ type: "happening", field: t.dataset.hp, value: t.value.trim() || undefined });
+    }
     if (t.dataset.exit !== undefined) post({ type: "exit", scene: t.dataset.scene, exit: t.dataset.exit, beat: t.value });
     else if (t.dataset.option) post({ type: "go", option: JSON.parse(t.dataset.option), beat: t.value });
     else if (t.dataset.mainOf) post({ type: "optionKind", option: JSON.parse(t.dataset.mainOf), change: { main: t.value === "" ? null : t.value === "yes" } });

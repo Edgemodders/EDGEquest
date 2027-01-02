@@ -225,6 +225,52 @@ export function setLineVoice(text: string, line: Path, voice: { direction?: stri
 
 /** Sets any value by its path in the story file (["beats", "go_home", "steps"]), or removes it when the value
  *  is undefined: for what the named edits do not cover. The result is checked like any story file. */
+/** A happening's own fields, as the file writes them (facts as written, game: kept), for the Storyboard's header. */
+export interface HappeningFields { area: string; near: string; time: string; after: string; until: string; chance: string; called: boolean; repeat: string }
+export type HappeningField = "area" | "near" | "time" | "after" | "until" | "chance" | "called" | "repeat";
+
+/** The fields of a happening file; undefined for a quest. */
+export function happeningFields(text: string): HappeningFields | undefined {
+  let raw: Record<string, unknown> | null;
+  try { raw = parseDocument(text).toJS() as Record<string, unknown> | null; } catch { return undefined; }
+  if (!raw || raw.happening === undefined) return undefined;
+  const a = (raw.appears && typeof raw.appears === "object" ? raw.appears : {}) as Record<string, unknown>;
+  const s = (v: unknown) => (v === undefined || v === null ? "" : String(v));
+  const r = raw.repeat as { every?: unknown } | string | undefined;
+  return {
+    area: s((raw.stage as { area?: unknown } | undefined)?.area), near: s(a.near), time: s(a.time), after: s(a.after), until: s(a.until), chance: s(a.chance),
+    called: a.called === true || a.called === "yes", repeat: r === "once" ? "once" : r && typeof r === "object" ? s(r.every) : "",
+  };
+}
+
+/**
+ * Sets one of a happening's fields (H1): the stage's area, one of appears: (empty or false takes it out; an appears:
+ * left empty goes too), or repeat: ("once", or a number of game hours).
+ */
+export function setHappening(text: string, field: HappeningField, value: string | number | boolean | undefined): string {
+  const doc = parse(text);
+  if (!isMap(doc.contents) || !doc.contents.has("happening")) throw new StoryEditError("This is not a happening file (happening: at its top).");
+  const empty = value === undefined || value === "" || value === false;
+  if (field === "area") {
+    if (empty) throw new StoryEditError("A happening needs its stage's area: a game trigger area's NodeRef, such as \"#mq000_tr_vs_apartment\".");
+    doc.setIn(["stage", "area"], String(value).trim());
+  } else if (field === "repeat") {
+    if (empty) doc.delete("repeat");
+    else if (value === "once") doc.set("repeat", "once");
+    else {
+      const hours = Number(value);
+      if (!(hours > 0)) throw new StoryEditError("repeat is once, or a number of game hours above 0.");
+      doc.set("repeat", doc.createNode({ every: hours }, { flow: true }));
+    }
+  } else {
+    if (empty) doc.deleteIn(["appears", field]);
+    else doc.setIn(["appears", field], field === "called" ? "yes" : field === "chance" ? Number(value) : String(value).trim());
+    const a = doc.get("appears", true);
+    if (isMap(a) && !a.items.length) doc.delete("appears");
+  }
+  return out(doc);
+}
+
 export function setPath(text: string, at: Path, value: unknown): string {
   const doc = parse(text);
   if (!at.length) throw new StoryEditError("Give the path of what to set, such as [\"beats\", \"go_home\", \"steps\"].");

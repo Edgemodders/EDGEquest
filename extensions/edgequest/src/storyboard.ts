@@ -8,7 +8,7 @@ import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
 import {
-  type BoardModel, setPath, addBeat, addOption, addScene, assignVoiceIds, boardModel, convertToBeats, deleteBeat, edgewaveLines, insertItem, moveItem, moveOption, readStory, readVoiceRecord, removeItem, removeOption, setOption, type OptionChange,
+  type BoardModel, setPath, setHappening, type HappeningField, addBeat, addOption, addScene, assignVoiceIds, boardModel, convertToBeats, deleteBeat, edgewaveLines, insertItem, moveItem, moveOption, readStory, readVoiceRecord, removeItem, removeOption, setOption, type OptionChange,
   renameObjective, renameOption, sceneLines, setCall, setChoiceGo, setExit, setLine, setLineVoice, setThen, setTodoDone,
   takeBackTakes, voiceArchiveDir, soundOnProblem, StoryEditError, placeBlock, forgetBoardPlaces,
 } from "./core";
@@ -42,6 +42,7 @@ type Message =
   | { type: "make" }
   | { type: "made" }
   | { type: "sectorView"; place: string }
+  | { type: "happening"; field: HappeningField; value: string | number | boolean | undefined }
   | { type: "insert"; list: Path; index: number; what: "line" | "choice"; speaker?: string }
   | { type: "move"; list: Path; from: number; to: number }
   | { type: "remove"; list: Path; index: number; what: string }
@@ -261,6 +262,7 @@ export class StoryboardEditor implements vscode.CustomTextEditorProvider {
       case "make": return void vscode.commands.executeCommand("edgequest.make", document.uri);
       case "made": return void vscode.commands.executeCommand("edgequest.madeFiles", document.uri);
       case "sectorView": return void vscode.commands.executeCommand("edgequest.showInSectorView", { file: document.uri.fsPath, place: m.place });
+      case "happening": return this.edit(document, (t) => setHappening(t, m.field, m.value));
       case "insert": {
         if (m.what === "line") {
           const words = await vscode.window.showInputBox({ title: "New line", prompt: `What ${m.speaker ?? "V"} says` });

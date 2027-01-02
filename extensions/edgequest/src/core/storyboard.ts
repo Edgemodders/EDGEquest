@@ -6,6 +6,7 @@ import * as fs from "fs";
 import * as path from "path";
 import { DefaultRetry, alwaysGoes, mainOption, optionItemsPath, optionTag, readStory, storyChecklist, type Beat, type SceneItem, type SceneSpec, type Story, type StoryStep } from "./story";
 import type { ChecklistItem } from "./checklist";
+import { happeningFields, type HappeningFields } from "./storyEdit";
 import { AroundPlayer, copyPlace, leftovers, loadCopies, rejectedExits, type CopiedScene } from "./copyScene";
 import { readVoiceRecord, sceneItemsPath, sceneLines, spokenDiffers, takeFiles, takeStatus, type StoryLine, type TakeStatus } from "./voice";
 
@@ -175,6 +176,8 @@ export interface BoardModel {
     }[];
   }>;
   beatNames: { name: string; objective: string }[];
+  /** A happening's stage, appears: and repeat:, as written (H1): the Storyboard's header edits them. */
+  happening?: HappeningFields;
   checklist: { do: string; done: boolean; tool?: string }[];
   voiced: boolean;
 }
@@ -359,5 +362,5 @@ export function boardModel(text: string, file: string): BoardModel {
   // Blocks moved by hand stand where they were left; the rest where the layout puts them.
   const laid = layOut(story, board, outs, heights);
   for (const [beat, at] of Object.entries(readBoardPlaces(project, story.id))) if (laid.pos[beat]) laid.pos[beat] = at;
-  return { ...base, title: story.title, id: story.id, description: story.description, board: laid, beats, beatNames: story.beats.map((b) => ({ name: b.name, objective: b.objective || b.name })), voiced: !!record };
+  return { ...base, title: story.title, id: story.id, description: story.description, ...(story.happening ? { happening: happeningFields(text) } : {}), board: laid, beats, beatNames: story.beats.map((b) => ({ name: b.name, objective: b.objective || b.name })), voiced: !!record };
 }

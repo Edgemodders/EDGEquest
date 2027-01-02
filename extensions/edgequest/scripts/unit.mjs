@@ -768,6 +768,27 @@ check(/madeWatchGlob = "source\/\{archive,resources\}\/\*\*"/.test(tree) && /mad
   check(addedRead.problems.length === 0 && added.name === "after_the_static" && !/objective:/.test(added.text) && addedRead.story.beats.length === 2, "a beat added to a happening is named by the words and has no objective", JSON.stringify(addedRead.problems));
   const idx = { places: {}, journal: {}, areas: { "#mq000_tr_vs_apartment": { at: [-1379.27, 1268.99, 122.66], prefabs: [], outline: [[0, 0, 0], [1, 0, 0], [1, 1, 0]], height: 3 } } };
   const hp = core.storyPlaces(r.story, idx);
+  // The Storyboard's header edits a happening's fields, and MCP quest_edit's setHappening: facts stay as written.
+  const f0 = core.happeningFields(good);
+  check(f0?.area === "#mq000_tr_vs_apartment" && f0.after === "game:q001_done" && f0.until === "stop" && f0.chance === "30" && f0.called === true && f0.repeat === "12" && f0.time === "night" && core.happeningFields("quest: x\n") === undefined,
+    "a happening's fields as the file writes them, game: facts kept; none for a quest", JSON.stringify(f0));
+  let ed = core.setHappening(good, "chance", 75);
+  ed = core.setHappening(ed, "time", "day");
+  ed = core.setHappening(ed, "repeat", "once");
+  ed = core.setHappening(ed, "area", "#mq000_tr_in_room");
+  const edRead = core.readStory(ed).story?.happening;
+  check(edRead?.appears.chance === 75 && edRead.appears.time === "day" && edRead.repeat === "once" && edRead.stage.area === "#mq000_tr_in_room" && edRead.appears.after === "q001_done" && /after: game:q001_done/.test(ed),
+    "its fields are set one at a time, and the rest stay as written", JSON.stringify(edRead?.appears));
+  let cleared = good;
+  for (const f of ["near", "time", "after", "until", "chance", "called"]) cleared = core.setHappening(cleared, f, f === "called" ? false : undefined);
+  cleared = core.setHappening(core.setHappening(cleared, "repeat", 6), "called", true);
+  const clRead = core.readStory(cleared);
+  check(clRead.problems.length === 0 && /appears: \{? ?called: yes|appears:\n\s+called: yes/.test(cleared) && !/chance|near:|time:/.test(cleared) && JSON.stringify(clRead.story.happening.repeat) === '{"every":6}' && !/appears: \{\}/.test(core.setHappening(cleared, "called", false)) && !/appears/.test(core.setHappening(cleared, "called", false)),
+    "emptied fields go, an appears: left empty goes too; repeat: every 6 and called: yes are written as the file reads them", cleared.split("\n").filter((l) => /appears|called|repeat/.test(l)).join(" / "));
+  check(["area", "repeat"].every((f) => { try { core.setHappening(good, f, f === "area" ? "" : -1); return false; } catch (e) { return e instanceof core.StoryEditError; } }) && (() => { try { core.setHappening("quest: x\nid: x\n", "chance", 5); return false; } catch { return true; } })(),
+    "an empty stage, a repeat that is not above 0 and a quest file are refused in words");
+  check(JSON.stringify(core.boardModel(good, "x.happening.yaml").happening) === JSON.stringify(f0) && core.boardModel(core.storyTemplate({ title: "Q", id: "q", author: "a" }), "q.quest.yaml").happening === undefined, "the Storyboard's model carries a happening's fields, a quest's none");
+
   // Step 5: the checklist has no journal description for a happening.
   const noDesc = core.findStandIns(core.readStory(good.replace("author: unit\n", `author: unit\ndescription: ${core.TemplateDescription}\n`)).story).map((i) => i.found);
   check(!noDesc.includes("description") && noDesc.includes("voice/thoughts"), "a happening's checklist asks for no journal description, and still for its voices", noDesc.join());

@@ -382,6 +382,8 @@ scenes:
 | `repeat` | `once`, or `{ every: <game hours> }`: how long after its beats it may come again, once V has left the stage. 24 when not written |
 | `beats` | What happens when V arrives, as a quest's beats, without an objective or a marker: `wait:`, `scene:`, `set:`, `music:`, `sound:`, and choices that `go:` to another beat. No `arrive:` (it begins when V arrives), and no `done` or `failed` (it is not in the journal) |
 
+**On the Storyboard** a happening's header has a row of fields for its stage, `appears:` and `repeat:`; each saves to the file as it changes. Assistants set them with `quest_edit`'s `setHappening`.
+
 **Out of sight.** A happening appears only while V is outside its stage, as the game's do: it waits until V has left before it may begin again, and V never sees it set itself up.
 
 *Built on the branch `h1-happenings`; tried in the game before it comes to a release.*
