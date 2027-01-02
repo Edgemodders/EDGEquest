@@ -154,6 +154,7 @@ export class StoryboardEditor implements vscode.CustomTextEditorProvider {
         const msg = e instanceof Error ? e.message : String(e);
         if (!(e instanceof StoryEditError)) this.log(`Storyboard: ${msg}`);
         void vscode.window.showWarningMessage(msg);
+        post(); // what the page shows goes back to what the file says (EDGEweb, 2027-01-02)
       });
       // A new tab hears the beat chosen once its page listens (a message sent before that is lost), after its model.
       if (m.type === "ready" && view !== panel.webview && current) void view.postMessage({ type: "select", beat: current });

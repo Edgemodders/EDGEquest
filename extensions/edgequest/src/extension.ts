@@ -373,6 +373,18 @@ export function activate(context: vscode.ExtensionContext): EDGEquestApi {
   context.subscriptions.push(sectorPlaces, vscode.extensions.onDidChange(sectorReady));
   setTimeout(sectorReady, 5000);
   const maker = new QuestMaker({ bridge: bridgeNow, index: () => index, log });
+  // A story file changed outside the editor (an assistant wrote it): its problems in the Problems panel too, as a
+  // save in the editor gives them (EDGEweb, 2027-01-02). A file open with unsaved changes is the editor's to check.
+  // A save in the editor fires the watcher too: make gives that one its problems and quest_check's, so it is skipped.
+  const storyWatcher = vscode.workspace.createFileSystemWatcher("**/*.{quest,happening}.yaml");
+  const savedAt = new Map<string, number>();
+  const recheck = (uri: vscode.Uri) => {
+    if (Date.now() - (savedAt.get(uri.toString()) ?? 0) < 2000) return;
+    if (vscode.workspace.textDocuments.some((d) => d.uri.toString() === uri.toString() && d.isDirty)) return;
+    maker.recheck(uri);
+  };
+  context.subscriptions.push(storyWatcher, storyWatcher.onDidChange(recheck), storyWatcher.onDidCreate(recheck),
+    vscode.workspace.onWillSaveTextDocument((e) => savedAt.set(e.document.uri.toString(), Date.now())));
   const projects = new ProjectTree(() => redcode()?.project?.()?.dir);
   const projectView = vscode.window.createTreeView("edgequest.project", { treeDataProvider: projects });
   projectView.onDidExpandElement((e) => projects.rowOpened(e.element, true));

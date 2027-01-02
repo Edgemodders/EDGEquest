@@ -5,7 +5,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
-import { StoryFileName, isProject, itemOfFile, madeFilesOf, makeQuest, type BridgeClient, type MakeResult, type QuestIndex } from "./core";
+import { StoryFileName, readStory, isProject, itemOfFile, madeFilesOf, makeQuest, type BridgeClient, type MakeResult, type QuestIndex } from "./core";
 
 export interface MakerHost {
   bridge(): Promise<BridgeClient>;
@@ -125,6 +125,19 @@ export class QuestMaker implements vscode.Disposable {
       void vscode.window.showErrorMessage(`EDGEquest could not make ${name}: ${msg}`);
       return undefined;
     }
+  }
+
+  /** A story file changed outside the editor (an assistant wrote it): its problems in the Problems panel, nothing made. */
+  recheck(uri: vscode.Uri): void {
+    let text: string;
+    try { text = fs.readFileSync(uri.fsPath, "utf8"); } catch { return; }
+    const read = readStory(text);
+    this.diagnostics.set(uri, read.problems.map((p) => {
+      const line = Math.max(0, (p.line ?? 1) - 1);
+      const d = new vscode.Diagnostic(new vscode.Range(line, 0, line, 1000), `${p.at}: ${p.message}`, vscode.DiagnosticSeverity.Error);
+      d.source = "EDGEquest";
+      return d;
+    }));
   }
 
   private report(uri: vscode.Uri, r: MakeResult, asked: boolean): void {

@@ -48,6 +48,7 @@ What changed in EDGEquest, newest first. Add a line under **Unreleased** in the 
 
 **Fixed**
 
+- A story file changed outside the editor, such as by an assistant, shows its problems in the Problems panel at once, not only after a save in the editor.
 - With no quest index yet, two assistant calls at once built it twice side by side; they now wait for one build.
 - Three of the game's scenes could not be opened (`q105_06b_fingers_interrogation`, `sq006_01a_apartment_welcome` and `q302_01_escape_the_cz`): each has a step with an empty entry. They now read.
 - The Game Quests view showed only about half of the game's scenes (4,628 of 8,612): REDbridge gives at most 5,000 files for one search, and EDGEquest took that for all of them. It now lists every scene. Find Quest and the quest index were not affected.

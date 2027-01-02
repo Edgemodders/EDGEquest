@@ -353,7 +353,7 @@
         c.unreached ? `<span class="badge">nothing leads here</span>` : "",
       ].filter(Boolean).join("");
       const ports = outs.map((o, i) => {
-        const where = o.to ? `goes to ${cardOf(o.to)?.objective ?? o.to}` : o.kind === "then" ? "the quest stays open here" : "the scene goes on";
+        const where = o.to ? `goes to ${cardOf(o.to)?.objective ?? o.to}` : o.kind === "then" ? (model.happening ? "the happening ends here" : "the quest stays open here") : "the scene goes on";
         const tip = `${o.kind === "then" ? "Then" : o.kind === "exit" ? "Exit" : "Option"} "${o.label}": ${where}. Drag to another beat to send it there${o.to ? ", or onto the paper to take the wire out" : ""}.`;
         return `<div class="out ${o.kind}${o.to ? " wired" : ""}${o.main ? " main" : ""}" data-out="${i}" title="${esc(tip)}"><span>${esc(o.label)}</span><i></i></div>`;
       }).join("");
@@ -374,7 +374,7 @@
     const choices = [
       ...(b.follows ? [["follow", `${model.beats[b.follows]?.objective ?? b.follows} (next in the list)`]] : []),
       ...model.beatNames.filter((n) => n.name !== b.name && n.name !== b.follows).map((n) => [n.name, `${n.objective} (${n.name})`]),
-      ["none", "nothing: the quest stays open"], ["done", "the quest succeeds"], ["failed", "the quest fails"],
+      ...(model.happening ? [["none", "nothing: the happening ends here"]] : [["none", "nothing: the quest stays open"], ["done", "the quest succeeds"], ["failed", "the quest fails"]]),
     ];
     const pick = `<select data-then="${esc(b.name)}" title="What happens after this beat when no choice in it goes elsewhere: the grey arrow on the board">${choices.map(([v, words]) => `<option value="${esc(v)}"${v === value ? " selected" : ""}>${esc(words)}</option>`).join("")}</select>`;
     const go = b.next && !card.ending ? ` <a data-select="${esc(b.next)}" title="Show that beat">→</a>` : "";
@@ -423,8 +423,9 @@
 
   /** Where a beat's sound plays: V, or a thing in the world by its NodeRef. */
   function soundOn(on, at) {
+    const waits = on ? ` <span class="muted">once it has loaded</span>` : "";
     return ` <span class="muted">on</span> <input type="text" class="on" data-on-of="${esc(JSON.stringify(at))}" value="${esc(on ?? "")}" placeholder="V"
-      title="Where it plays: V (empty), or a thing in the world by its NodeRef, such as #ma_hey_spr_04_speaker, as RedHotTools shows it. A sound on a thing waits until that thing has loaded, while the beat goes on; it plays when the thing comes, or not at all if it never does.">`;
+      title="Where it plays: V (empty), or a thing in the world by its NodeRef, such as #ma_hey_spr_04_speaker, as RedHotTools shows it. A sound on a thing waits until that thing has loaded, while the beat goes on; it plays when the thing comes, or not at all if it never does.">${waits}`;
   }
 
   /** ↑ ↓ ✕ for a row; `attrs` say which row, `act` which kind of thing it is. */
