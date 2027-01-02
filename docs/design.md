@@ -143,6 +143,36 @@ Reading comes before writing, because the game's quests are the documentation. E
 | **Q7 Mods' tools** (agreed 2026-10-29) | A quest calls REDnode packages' functions: a `tool:` step in a beat, `tool:` items in a scene and in a choice's option, later `when:` (see [Mods' tools in a quest](#mods-tools-in-a-quest)). The made runtime package, the Tool picker, MCP `quest_tools`, checklist and `quest_check` items. Built after Q3, which brings REDnode into EDGEquest | A choice in a scene starts a REDnode package's function in the game, and a beat waits for one to finish before it goes on |
 | **Q8 Happenings** (direction agreed 2026-11-02) | Scripted moments in the city that are not a quest, made like quests (see [Happenings](#happenings)): H1 at a game place with V alone, started by its conditions or by a REDnode package, right after Q2 (agreed 2026-11-03); H2 a stage from EDGEbuilder, with props and people; H3 groups that take turns, and quests that switch happenings on and off; H4 around V, with people and vehicles arriving wherever V is | Walking past a place, V sees a happening appear out of sight, play and clear away, and it comes back the next day |
 
+## Q3 Try it: the plan
+
+**A draft, written 2027-01-02; not agreed.** Q3 is the next phase after Q2 and before Q7, which builds on it. Today a modder saves the story (which makes the game files), packs and installs with REDcode, starts the game, loads a save and walks to the place. The aim: a change shows in the running game without a restart, and the Storyboard shows where the quest is while it plays.
+
+### What the EDGE tools give already (read 2027-01-02)
+
+| Piece | From | What it does |
+|---|---|---|
+| `REDcodeApi.packAndPlay()` | REDcode (since 0.10.5) | Packs the project and swaps it into the running game through REDnode (REDswap; the first swap of a game session waits for the player's Allow), or installs it for the next start. Answers `"rednode"`, `"installed"` or nothing |
+| The editor channel | REDnode (`%LOCALAPPDATA%\REDnode\editor.json`, a local port and a token made new each run) | Calls from tools on the PC, each kind allowed by the player in the game: `archives.reload`, `sound.play`, `tweakdb.apply`, `service.call` (a mod's functions), `player.place`, `player.give`. **No call reads or sets a quest's facts or journal** |
+| What a swap does to a quest | EDGEweb's runs of 2026-12-31 and 2027-01-01 | A quest phase swapped into the running game is read afresh when a save loads; a phase already running keeps what it had (*inferred*: every swapped test was checked after a load) |
+
+### The plan
+
+| Part | Proposal |
+|---|---|
+| **Try in Game** | A button on the Storyboard's header (and MCP `quest_try`): make, then REDcode's `packAndPlay()`. Swapped in: it says "in the game now: load a save from before the quest to play it"; installed: "for the next start". Without REDcode: make, and say Pack and Install is REDcode's |
+| **Live** | While the game runs with REDnode: a strip on the Storyboard with the quest's facts (its prefix) and the state of each beat's objective, read about once a second; the block of the active beat is lit on the board, and the ones done ticked. A happening shows its facts and whether it is waiting to appear, waiting for V or playing |
+| Reaching the game for Live | The editor channel, with two calls asked of REDnode: `quest.facts { prefix }` (read, with no Allow, as reads need none on the MCP side) and `journal.states { paths }` (read). EDGEquest would not install a package of its own for this |
+| **Jump to a beat** | Later, not in the first build: make would give every beat a way in by a fact (`<id>_jump_<beat>`), and the beat page a **Start here** that sets it through a third call, `quest.setFact`, allowed by the player |
+| Without the game | Try in Game still makes and packs; Live says the game is not running with REDnode |
+| MCP | `quest_try` (make, pack, and swap through the editor channel's `archives.reload`, which the MCP server can reach as EDGEwave does). Live needs nothing new there: an assistant reads facts with REDnode's own `game_facts` and `game_journal` |
+| Tests | Unit: the Live strip's model from a story and a set of facts and states. Editor and game: EDGEweb's runs (a swap, a save loaded, the beats lit in turn as V plays them) |
+
+### Questions for the owner
+
+1. The first build: Try in Game and Live, with Jump to a beat later? **Recommended: yes**: Try and Live cover what a modder does most, and Jump needs make to write something new into every quest.
+2. Ask REDnode for the two read calls on its editor channel (`quest.facts`, `journal.states`), rather than EDGEquest installing a REDnode package of its own to read them? **Recommended: yes**: facts and the journal are every quest tool's, so REDnode is their owner; a request issue, then EDGEquest builds Try in Game while it waits.
+3. When: on a branch of its own, merged after 0.2.0 as H1 is? **Recommended: yes.**
+
 <a id="mods-tools-in-a-quest-proposed"></a>
 
 ## Mods' tools in a quest
